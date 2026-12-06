@@ -2434,7 +2434,7 @@ static void ApplyStyleTheme(HWND hwnd, int theme) noexcept {
 }
 
 static void Chrome_SetNativeMenuTheme(bool dark) noexcept {
-	Chrome_SetNativeMenuTheme(dark, hwndMain, hwndToolbar, hwndReBar, hwndStatus, hwndTabBar);
+	Chrome_SetNativeMenuTheme(dark, hwndMain, hwndToolbar, hwndReBar, hwndStatus, hwndTabBar, hwndEdit);
 }
 
 static void Chrome_DrawMenuBar() noexcept {

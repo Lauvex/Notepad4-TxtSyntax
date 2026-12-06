@@ -6,6 +6,7 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <shlwapi.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <cwctype>
 #include <memory>
@@ -578,7 +579,8 @@ void Chrome_UpdatePopupBackground(HMENU menu) noexcept {
 	if (oldMenuBrush) DeleteObject(oldMenuBrush);
 }
 
-void Chrome_SetNativeMenuTheme(bool dark, HWND owner, HWND toolbar, HWND rebar, HWND status, HWND tabs) noexcept {
+void Chrome_SetNativeMenuTheme(bool dark, HWND owner, HWND toolbar, HWND rebar, HWND status, HWND tabs,
+	HWND edit) noexcept {
 	HMODULE theme = GetModuleHandleW(L"uxtheme.dll");
 	if (theme) {
 		using SetPreferredAppModeFn = int (WINAPI *)(int);
@@ -593,11 +595,13 @@ void Chrome_SetNativeMenuTheme(bool dark, HWND owner, HWND toolbar, HWND rebar, 
 			if (rebar) allowWindow(rebar, dark);
 			if (status) allowWindow(status, dark);
 			if (tabs) allowWindow(tabs, dark);
+			if (edit) allowWindow(edit, dark);
 		}
 		if (auto flushMenus = reinterpret_cast<FlushMenuThemesFn>(GetProcAddress(theme, MAKEINTRESOURCEA(136)))) {
 			flushMenus();
 		}
 	}
+	if (edit) SetWindowTheme(edit, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
 }
 
 static LRESULT CALLBACK Chrome_StatusSubclass(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,

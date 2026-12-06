@@ -62,7 +62,7 @@ bool Chrome_WritePaletteChanges(LPCWSTR path, const ChromePalette &original, con
 COLORREF Chrome_MixColor(COLORREF first, COLORREF second, int secondPercent) noexcept;
 bool PersonalTheme_IsDark() noexcept;
 void Chrome_ApplyFrame(HWND owner, const ChromePalette &palette, bool dark) noexcept;
-void Chrome_SetNativeMenuTheme(bool dark, HWND owner, HWND toolbar, HWND rebar, HWND status, HWND tabs) noexcept;
+void Chrome_SetNativeMenuTheme(bool dark, HWND owner, HWND toolbar, HWND rebar, HWND status, HWND tabs, HWND edit) noexcept;
 void Chrome_ThemeStatusBar(HWND status) noexcept;
 void Chrome_UpdatePopupBackground(HMENU menu) noexcept;
 void Chrome_DrawMenuBar(HWND owner, HMENU menu) noexcept;
