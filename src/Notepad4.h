@@ -83,7 +83,7 @@ struct NP2PARAMS {
 					CCS_ADJUSTABLE)
 
 //==== ReBar Style ============================================================
-#define WS_REBAR (WS_CHILD | WS_CLIPCHILDREN | WS_BORDER | RBS_VARHEIGHT |	\
+#define WS_REBAR (WS_CHILD | WS_CLIPCHILDREN | RBS_VARHEIGHT |	\
 				  RBS_BANDBORDERS | CCS_NODIVIDER | CCS_NOPARENTALIGN)
 
 //==== Ids ====================================================================
@@ -126,6 +126,7 @@ enum {
 // https://www.codeproject.com/tips/1017834/how-to-send-data-from-one-process-to-another-in-cs
 #define APPM_COPYDATA				(WM_APP + 6)
 #define APPM_DROPFILES				(WM_APP + 7)	// ScintillaWin::Drop()
+#define APPM_CHROME_REFRESH			(WM_APP + 8)	// redraw native menu after theme changes
 
 #define ID_WATCHTIMER				0xA000	// file watch timer
 #define ID_PASTEBOARDTIMER			0xA001	// paste board timer
@@ -273,6 +274,9 @@ struct EditFileIOStatus {
 	bool bUnicodeError;	// load output
 	bool bBinaryFile;	// load output
 	bool bCancelDataLoss;// save output
+	bool bDeferDataLoss; // save input
+	bool bAllowDataLoss; // save input
+	bool bDeferredDataLoss; // save output
 
 	// inconsistent line endings
 	bool bLineEndingsDefaultNo; // set default button to "No"

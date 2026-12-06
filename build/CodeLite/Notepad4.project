@@ -93,6 +93,7 @@
       <File Name="../../scintilla/lexers/LexVim.cxx"/>
       <File Name="../../scintilla/lexers/LexWASM.cxx"/>
       <File Name="../../scintilla/lexers/LexWinHex.cxx"/>
+      <File Name="../../scintilla/lexers/LexTxtSyntax.cxx"/>
       <File Name="../../scintilla/lexers/LexYAML.cxx"/>
       <File Name="../../scintilla/lexers/LexZig.cxx"/>
     </VirtualDirectory>
@@ -230,6 +231,7 @@
       <File Name="../../src/EditLexers/stlD.cpp"/>
       <File Name="../../src/EditLexers/stlDart.cpp"/>
       <File Name="../../src/EditLexers/stlDefault.cpp"/>
+      <File Name="../../src/EditLexers/stlTxtSyntax.cpp"/>
       <File Name="../../src/EditLexers/stlElixir.cpp"/>
       <File Name="../../src/EditLexers/stlErlang.cpp"/>
       <File Name="../../src/EditLexers/stlFortran.cpp"/>
@@ -321,6 +323,43 @@
     <File Name="../../src/Version.h"/>
     <File Name="../../src/VersionRev.h"/>
   </VirtualDirectory>
+  <VirtualDirectory Name="Personal">
+    <VirtualDirectory Name="Search">
+      <File Name="../../src/Personal/Search/GlobalSearch.cpp"/>
+      <File Name="../../src/Personal/Search/GlobalSearch.h"/>
+    </VirtualDirectory>
+    <VirtualDirectory Name="Settings">
+      <File Name="../../src/Personal/Settings/MenuLayout.cpp"/>
+      <File Name="../../src/Personal/Settings/MenuLayout.h"/>
+      <File Name="../../src/Personal/Settings/SettingsDialog.cpp"/>
+      <File Name="../../src/Personal/Settings/SettingsDialog.h"/>
+    </VirtualDirectory>
+    <VirtualDirectory Name="Storage">
+      <File Name="../../src/Personal/Storage/PersonalStorage.cpp"/>
+      <File Name="../../src/Personal/Storage/PersonalStorage.h"/>
+    </VirtualDirectory>
+    <VirtualDirectory Name="Syntax">
+      <File Name="../../src/Personal/Syntax/SyntaxConfig.cpp"/>
+      <File Name="../../src/Personal/Syntax/SyntaxConfig.h"/>
+    </VirtualDirectory>
+    <VirtualDirectory Name="Tabs">
+      <File Name="../../src/Personal/Tabs/TabEditorHost.cpp"/>
+      <File Name="../../src/Personal/Tabs/TabEditorHost.h"/>
+      <File Name="../../src/Personal/Tabs/TabNoticeBar.cpp"/>
+      <File Name="../../src/Personal/Tabs/TabNoticeBar.h"/>
+      <File Name="../../src/Personal/Tabs/TabOpenRouter.cpp"/>
+      <File Name="../../src/Personal/Tabs/TabOpenRouter.h"/>
+      <File Name="../../src/Personal/Tabs/TabStrip.cpp"/>
+      <File Name="../../src/Personal/Tabs/TabStrip.h"/>
+      <File Name="../../src/Personal/Tabs/TabWorkspace.h"/>
+    </VirtualDirectory>
+    <VirtualDirectory Name="Theme">
+      <File Name="../../src/Personal/Theme/PersonalThemes.cpp"/>
+      <File Name="../../src/Personal/Theme/PersonalThemes.h"/>
+      <File Name="../../src/Personal/Theme/ThemeEditor.cpp"/>
+      <File Name="../../src/Personal/Theme/ThemeEditor.h"/>
+    </VirtualDirectory>
+  </VirtualDirectory>
   <VirtualDirectory Name="Resource Files">
     <File Name="../../res/Copy.cur"/>
     <File Name="../../res/Encoding16.bmp"/>
@@ -365,6 +404,7 @@
         <Library Value="uuid.a"/>
         <Library Value="uxtheme.a"/>
         <Library Value="imm32.a"/>
+        <Library Value="winhttp.a"/>
       </Linker>
       <ResourceCompiler Options="-DRC_INVOKED;-DUNICODE;-D_UNICODE;"/>
     </GlobalSettings>

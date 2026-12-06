@@ -1141,24 +1141,6 @@ bool EditLoadFile(LPWSTR pszFile, EditFileIOStatus &status) noexcept {
 // EditSaveFile()
 //
 bool EditSaveFile(LPCWSTR pszFile, int saveFlag, EditFileIOStatus &status) noexcept {
-	HANDLE hFile = CreateFile(pszFile,
-					   GENERIC_READ | GENERIC_WRITE,
-					   FILE_SHARE_READ | FILE_SHARE_WRITE,
-					   nullptr, OPEN_ALWAYS,
-					   FILE_ATTRIBUTE_NORMAL,
-					   nullptr);
-	dwLastIOError = GetLastError();
-	if (hFile == INVALID_HANDLE_VALUE) {
-		return false;
-	}
-
-	FILE_BASIC_INFO timestamp;
-	if (saveFlag & FileSaveFlag_OriginalTimestamp) {
-		if (!GetFileInformationByHandleEx(hFile, FileBasicInfo, &timestamp, sizeof(timestamp))) {
-			saveFlag &= ~FileSaveFlag_OriginalTimestamp;
-		}
-	}
-
 	if (!(saveFlag & (FileSaveFlag_EndSession | FileSaveFlag_UpdateTimestamp)) && !bReadOnlyMode) {
 		// ensure consistent line endings
 		if (bFixLineEndings) {
@@ -1239,12 +1221,32 @@ bool EditSaveFile(LPCWSTR pszFile, int saveFlag, EditFileIOStatus &status) noexc
 			}
 			NP2HeapFree(lpDataWide);
 
-			if (bCancelDataLoss && InfoBoxWarn(MB_OKCANCEL, L"MsgConv3", IDS_ERR_UNICODE2) != IDOK) {
+			if (bCancelDataLoss && !status.bAllowDataLoss
+				&& (status.bDeferDataLoss || InfoBoxWarn(MB_OKCANCEL, L"MsgConv3", IDS_ERR_UNICODE2) != IDOK)) {
 				status.bCancelDataLoss = true;
-				CloseHandle(hFile);
+				status.bDeferredDataLoss = status.bDeferDataLoss;
 				NP2HeapFree(lpData);
 				return false;
 			}
+		}
+	}
+
+	HANDLE hFile = CreateFile(pszFile,
+					   GENERIC_READ | GENERIC_WRITE,
+					   FILE_SHARE_READ | FILE_SHARE_WRITE,
+					   nullptr, OPEN_ALWAYS,
+					   FILE_ATTRIBUTE_NORMAL,
+					   nullptr);
+	dwLastIOError = GetLastError();
+	if (hFile == INVALID_HANDLE_VALUE) {
+		if (lpData) NP2HeapFree(lpData);
+		return false;
+	}
+
+	FILE_BASIC_INFO timestamp;
+	if (saveFlag & FileSaveFlag_OriginalTimestamp) {
+		if (!GetFileInformationByHandleEx(hFile, FileBasicInfo, &timestamp, sizeof(timestamp))) {
+			saveFlag &= ~FileSaveFlag_OriginalTimestamp;
 		}
 	}
 

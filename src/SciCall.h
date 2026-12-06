@@ -1318,6 +1318,14 @@ inline const char* SciCall_GetRangePointer(Sci_Position start, Sci_Position leng
 
 // Multiple views
 
+inline HANDLE SciCall_GetDocPointer() noexcept {
+	return AsPointer<HANDLE>(SciCall(SCI_GETDOCPOINTER, 0, 0));
+}
+
+inline void SciCall_AddRefDocument(HANDLE doc) noexcept {
+	SciCall(SCI_ADDREFDOCUMENT, 0, AsInteger<LPARAM>(doc));
+}
+
 inline void SciCall_SetDocPointer(HANDLE doc) noexcept {
 	SciCall(SCI_SETDOCPOINTER, 0, AsInteger<LPARAM>(doc));
 }

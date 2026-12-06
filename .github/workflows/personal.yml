@@ -1,0 +1,46 @@
+name: Personal CI
+
+on:
+  push:
+    branches:
+      - 'personal/**'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: personal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: cmd
+
+jobs:
+  build:
+    name: Release x64
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Build Notepad4 x64
+        run: CALL "build\VisualStudio\build.bat" Build x64 Release 1
+
+      - name: Build Simplified Chinese resources
+        run: CALL "locale\build.bat" Build x64 Release 1
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notepad4-TxtSyntax-x64
+          path: |
+            build\bin\Release\x64\Notepad4.exe
+            build\bin\Release\x64\matepath.exe
+            build\bin\Release\x64\locale\zh-Hans\Notepad4.dll
+            build\bin\Release\x64\locale\zh-Hans\matepath.dll
+          if-no-files-found: error

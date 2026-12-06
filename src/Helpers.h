@@ -754,6 +754,8 @@ inline int GetWinCtrlID(HWND hwnd) noexcept {
 #define USER_DEFAULT_SCREEN_DPI		96		// _WIN32_WINNT >= _WIN32_WINNT_VISTA
 #endif
 
+int GetSingleLineEditHeight(HWND edit) noexcept;
+
 // use large icon when window DPI is greater than or equal to this value.
 #define NP2_LARGER_ICON_SIZE_DPI	192		// 200%
 

@@ -766,7 +766,7 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 #if NP2_ENABLE_APP_LOCALIZATION_DLL
 		HWND hwndCtl = GetDlgItem(hwnd, IDC_LANGUAGE_LIST);
 		WCHAR szText[128];
-		for (UINT rid = IDS_LANG_USER_DEFAULT; rid <= IDS_LANG_LAST_LANGUAGE; rid++) {
+		for (UINT rid = IDS_LANG_USER_DEFAULT; rid <= IDS_LANG_CHINESE_SIMPLIFIED; rid++) {
 			GetString(rid, szText, COUNTOF(szText));
 			ComboBox_AddString(hwndCtl, szText);
 		}

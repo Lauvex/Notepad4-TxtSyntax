@@ -112,7 +112,8 @@ int MsgBox(UINT uType, UINT uIdMsg, ...) noexcept {
 		uType |= MB_RTLREADING;
 	}
 
-	HWND hwnd = GetMsgBoxParent();
+	// Personal: center message boxes on the dialog that owns the command.
+	HWND hwnd = Dialog_CommandParent(GetMsgBoxParent());
 	DialogHook_Start(DialogRefData_MessageBox);
 	const int result = MessageBoxEx(hwnd, szText, szTitle, uType, lang);
 	DialogHook_Stop();
@@ -174,6 +175,10 @@ void OpenHelpLink(HWND hwnd, int cmd) noexcept {
 	case IDC_NEW_PAGE_LINK:
 	case IDM_HELP_PROJECT_HOME:
 		link = VERSION_NEWPAGE_DISPLAY;
+		break;
+	// Personal: fork project home entry.
+	case IDM_HELP_PERSONAL_PROJECT_HOME:
+		link = HELP_LINK_PERSONAL_PROJECT_HOME;
 		break;
 	case IDM_HELP_LATEST_RELEASE:
 		link = HELP_LINK_LATEST_RELEASE;

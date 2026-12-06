@@ -1,0 +1,299 @@
+// Personal keyboard shortcut overview dialog.
+#include <windows.h>
+#include <commctrl.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <algorithm>
+#include <map>
+#include <span>
+#include <string>
+#include <vector>
+#include "Helpers.h"
+#include "Dialogs.h"
+#include "Personal/Settings/MenuLayout.h"
+#include "resource.h"
+
+extern HINSTANCE g_hInstance;
+
+namespace {
+
+enum class ShortcutScope { Main, Editor, Find, Global };
+
+struct ShortcutRow {
+	ShortcutScope scope;
+	std::wstring key;
+	std::wstring command;
+	std::wstring location;
+};
+
+struct ShortcutDialog {
+	std::vector<ShortcutRow> rows;
+	bool chinese;
+};
+
+struct LocalizedShortcut {
+	LPCWSTR key;
+	LPCWSTR english;
+	LPCWSTR chinese;
+};
+
+// Editor bindings that reach Scintilla after the main accelerator table.
+// Ctrl+Page Up/Page Down, Home and End follow the editor's application overrides.
+constexpr LocalizedShortcut EditorKeys[] = {
+	{L"Left / Right", L"Move one character", L"按字符移动"},
+	{L"Up / Down", L"Move one line", L"按行移动"},
+	{L"Shift+Left / Right / Up / Down", L"Extend the selection", L"扩展选区"},
+	{L"Ctrl+Left / Right", L"Move to the previous / next word", L"移到上一个 / 下一个单词"},
+	{L"Ctrl+Shift+Left / Right", L"Select to the previous / next word", L"选到上一个 / 下一个单词"},
+	{L"Ctrl+Up / Down", L"Scroll one line", L"滚动一行"},
+	{L"Alt+Shift+Left / Right / Up / Down", L"Extend a rectangular selection", L"扩展矩形选区"},
+	{L"Home / End", L"Move to the start / end of the line", L"移到行首 / 行尾"},
+	{L"Shift+Home / End", L"Select to the start / end of the line", L"选到行首 / 行尾"},
+	{L"Alt+Home / End", L"Move to the start / end of the display line", L"移到屏幕行的行首 / 行尾"},
+	{L"Alt+Shift+Home / End", L"Extend a rectangular selection to line start / end", L"矩形选区扩展到行首 / 行尾"},
+	{L"Ctrl+Home / End", L"Move to the start / end of the document", L"移到文档开头 / 末尾"},
+	{L"Ctrl+Shift+Home / End", L"Select to the start / end of the document", L"选到文档开头 / 末尾"},
+	{L"Page Up / Page Down", L"Move up / down one page", L"向上 / 向下翻页"},
+	{L"Shift+Page Up / Page Down", L"Extend the selection by one page", L"按页扩展选区"},
+	{L"Alt+Shift+Page Up / Page Down", L"Extend a rectangular selection by one page", L"按页扩展矩形选区"},
+	{L"Ctrl+Page Up / Page Down", L"Move to the previous / next paragraph", L"移到上一段 / 下一段"},
+	{L"Ctrl+Shift+Page Up / Page Down", L"Select to the previous / next paragraph", L"选到上一段 / 下一段"},
+	{L"Ctrl+[ / Ctrl+]", L"Move to the previous / next paragraph", L"移到上一段 / 下一段"},
+	{L"Ctrl+Shift+[ / Ctrl+Shift+]", L"Select to the previous / next paragraph", L"选到上一段 / 下一段"},
+	{L"Backspace / Shift+Backspace", L"Delete backward", L"向左删除"},
+	{L"Delete", L"Delete the selection or the next character", L"删除选区或右侧字符"},
+	{L"Insert", L"Switch between insert and overtype modes", L"切换插入与覆盖模式"},
+	{L"Shift+Insert", L"Paste", L"粘贴"},
+	{L"Shift+Tab", L"Unindent", L"减少缩进"},
+	{L"Enter / Shift+Enter", L"Insert a line break", L"插入换行"},
+	{L"Ctrl+Shift+/ / Ctrl+Shift+\\", L"Select to the previous / next word part", L"选到上一个 / 下一个单词分段"},
+};
+
+constexpr LocalizedShortcut GlobalSearchKeys[] = {
+	{L"Tab / Shift+Tab", L"Switch between the query and results", L"在输入框与结果之间切换"},
+	{L"Down", L"Enter the results from the query", L"从输入框移到结果区"},
+	{L"Up / Down", L"Select the previous / next result", L"选择上一项 / 下一项结果"},
+	{L"Left / Right", L"Collapse / expand a group", L"折叠 / 展开分组"},
+	{L"Home / End", L"Select the first / last item", L"选择首项 / 末项"},
+	{L"Page Up / Page Down", L"Move through results by page", L"按页浏览结果"},
+	{L"Enter", L"Run the selected result", L"执行所选结果"},
+	{L"Esc", L"Close Global Search", L"关闭全局搜索"},
+};
+
+LPCWSTR ShortcutScopeName(ShortcutScope scope, bool chinese) noexcept {
+	switch (scope) {
+	case ShortcutScope::Main: return chinese ? L"主窗口" : L"Main window";
+	case ShortcutScope::Editor: return chinese ? L"编辑区" : L"Editor";
+	case ShortcutScope::Find: return chinese ? L"查找与替换" : L"Find and replace";
+	case ShortcutScope::Global: return chinese ? L"全局搜索" : L"Global Search";
+	}
+	return L"";
+}
+
+void CollectShortcutMenuLabels(HMENU menu, const std::wstring &parent,
+	std::map<UINT, std::wstring> &labels) {
+	for (int index = 0; index < GetMenuItemCount(menu); ++index) {
+		WCHAR raw[256]{};
+		if (!GetMenuStringW(menu, index, raw, COUNTOF(raw), MF_BYPOSITION)) continue;
+		const std::wstring name = MenuLayout_GetLabel(raw);
+		const std::wstring path = parent.empty() ? name : parent + L" › " + name;
+		if (HMENU child = GetSubMenu(menu, index)) {
+			CollectShortcutMenuLabels(child, path, labels);
+		} else {
+			labels.try_emplace(GetMenuItemID(menu, index), path);
+		}
+	}
+}
+
+std::wstring AcceleratorText(const ACCEL &entry) {
+	std::wstring key;
+	if (entry.fVirt & FCONTROL) key += L"Ctrl+";
+	if (entry.fVirt & FALT) key += L"Alt+";
+	if (entry.fVirt & FSHIFT) key += L"Shift+";
+	if (!(entry.fVirt & FVIRTKEY)) {
+		key += static_cast<WCHAR>(entry.key);
+		return key;
+	}
+	switch (entry.key) {
+	case VK_PRIOR: return key + L"Page Up";
+	case VK_NEXT: return key + L"Page Down";
+	case VK_ESCAPE: return key + L"Esc";
+	case VK_BACK: return key + L"Backspace";
+	case VK_DELETE: return key + L"Delete";
+	case VK_INSERT: return key + L"Insert";
+	case VK_RETURN: return key + L"Enter";
+	case VK_SPACE: return key + L"Space";
+	case VK_ADD: return key + L"Numpad +";
+	case VK_SUBTRACT: return key + L"Numpad -";
+	case VK_DIVIDE: return key + L"Numpad /";
+	}
+	const UINT scan = MapVirtualKeyW(entry.key, MAPVK_VK_TO_VSC_EX);
+	const LONG code = static_cast<LONG>(((scan & 0xff) << 16) | (scan >> 8 ? 1u << 24 : 0));
+	WCHAR name[64]{};
+	if (GetKeyNameTextW(code, name, COUNTOF(name))) return key + name;
+	if (entry.key >= '0' && entry.key <= 'Z') return key + static_cast<WCHAR>(entry.key);
+	swprintf_s(name, L"VK 0x%02X", static_cast<unsigned>(entry.key));
+	return key + name;
+}
+
+void LoadShortcutAccelerators(ShortcutDialog &data, HACCEL table, ShortcutScope scope,
+	const std::map<UINT, std::wstring> &labels) {
+	const int count = CopyAcceleratorTableW(table, nullptr, 0);
+	if (count <= 0) return;
+	std::vector<ACCEL> entries(count);
+	for (int i = 0, written = CopyAcceleratorTableW(table, entries.data(), count); i < written; ++i) {
+		const ACCEL &entry = entries[i];
+		const auto it = labels.find(entry.cmd);
+		auto key = AcceleratorText(entry);
+		if (it != labels.end()) {
+			data.rows.push_back({scope, std::move(key), it->second, ShortcutScopeName(scope, data.chinese)});
+		} else {
+			data.rows.push_back({scope, std::move(key),
+				(data.chinese ? L"命令 " : L"Command ") + std::to_wstring(entry.cmd), ShortcutScopeName(scope, data.chinese)});
+		}
+	}
+}
+
+std::wstring NormalizeShortcutKey(LPCWSTR text) {
+	std::wstring key(text);
+	key.erase(std::remove(key.begin(), key.end(), L' '), key.end());
+	return key;
+}
+
+void FillShortcutList(HWND hwnd, const ShortcutDialog &data) {
+	WCHAR query[256]{};
+	GetDlgItemTextW(hwnd, IDC_SHORTCUT_QUERY, query, COUNTOF(query));
+	StrTrimW(query, L" \t");
+	const std::wstring keyQuery = NormalizeShortcutKey(query);
+	const LRESULT selectedScope = SendDlgItemMessageW(hwnd, IDC_SHORTCUT_SCOPE, CB_GETCURSEL, 0, 0);
+	const HWND list = GetDlgItem(hwnd, IDC_SHORTCUT_LIST);
+	SendMessageW(list, WM_SETREDRAW, FALSE, 0);
+	ListView_DeleteAllItems(list);
+	for (const ShortcutRow &row : data.rows) {
+		if (selectedScope > 0 && selectedScope != static_cast<int>(row.scope) + 1) continue;
+		if (*query && !StrStrIW(NormalizeShortcutKey(row.key.c_str()).c_str(), keyQuery.c_str()) && !StrStrIW(row.command.c_str(), query)
+			&& !StrStrIW(row.location.c_str(), query)) continue;
+		LVITEMW item{};
+		item.mask = LVIF_TEXT;
+		item.iItem = ListView_GetItemCount(list);
+		item.pszText = const_cast<LPWSTR>(row.key.c_str());
+		const int index = ListView_InsertItem(list, &item);
+		if (index >= 0) {
+			ListView_SetItemText(list, index, 1, const_cast<LPWSTR>(row.command.c_str()));
+			ListView_SetItemText(list, index, 2, const_cast<LPWSTR>(row.location.c_str()));
+		}
+	}
+	SendMessageW(list, WM_SETREDRAW, TRUE, 0);
+	InvalidateRect(list, nullptr, TRUE);
+	WCHAR summary[64]{};
+	swprintf_s(summary, data.chinese ? L"显示 %d 项，共 %u 项" : L"%d of %u shortcuts",
+		ListView_GetItemCount(list), static_cast<unsigned>(data.rows.size()));
+	SetDlgItemTextW(hwnd, IDC_SHORTCUT_COUNT, summary);
+}
+
+INT_PTR CALLBACK KeyboardShortcutsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) {
+	auto *data = reinterpret_cast<const ShortcutDialog *>(GetWindowLongPtrW(hwnd, DWLP_USER));
+	switch (umsg) {
+	case WM_INITDIALOG: {
+		data = reinterpret_cast<const ShortcutDialog *>(lParam);
+		SetWindowLongPtrW(hwnd, DWLP_USER, lParam);
+		CenterDlgInParent(hwnd);
+		const bool chinese = data->chinese;
+		const HWND list = GetDlgItem(hwnd, IDC_SHORTCUT_LIST);
+		ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
+		const LPCWSTR titles[] = {chinese ? L"快捷键" : L"Shortcut", chinese ? L"操作 / 菜单位置" : L"Action / menu path",
+			chinese ? L"范围" : L"Scope"};
+		RECT bounds{};
+		GetClientRect(list, &bounds);
+		const int widths[] = {bounds.right * 27 / 100, bounds.right * 53 / 100,
+			bounds.right - bounds.right * 27 / 100 - bounds.right * 53 / 100 - GetSystemMetrics(SM_CXVSCROLL)};
+		for (int i = 0; i < COUNTOF(titles); ++i) {
+			LVCOLUMNW column{};
+			column.mask = LVCF_TEXT | LVCF_WIDTH;
+			column.pszText = const_cast<LPWSTR>(titles[i]);
+			column.cx = widths[i];
+			ListView_InsertColumn(list, i, &column);
+		}
+		SendDlgItemMessageW(hwnd, IDC_SHORTCUT_SCOPE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(chinese ? L"全部" : L"All"));
+		for (ShortcutScope scope : {ShortcutScope::Main, ShortcutScope::Editor, ShortcutScope::Find, ShortcutScope::Global}) {
+			SendDlgItemMessageW(hwnd, IDC_SHORTCUT_SCOPE, CB_ADDSTRING, 0,
+				reinterpret_cast<LPARAM>(ShortcutScopeName(scope, chinese)));
+		}
+		SendDlgItemMessageW(hwnd, IDC_SHORTCUT_SCOPE, CB_SETCURSEL, 0, 0);
+		FillShortcutList(hwnd, *data);
+		return TRUE;
+	}
+	case WM_COMMAND:
+		if (LOWORD(wParam) == IDOK || LOWORD(wParam) == IDCANCEL) {
+			EndDialog(hwnd, LOWORD(wParam));
+			return TRUE;
+		}
+		if (data && ((LOWORD(wParam) == IDC_SHORTCUT_QUERY && HIWORD(wParam) == EN_CHANGE)
+			|| (LOWORD(wParam) == IDC_SHORTCUT_SCOPE && HIWORD(wParam) == CBN_SELCHANGE))) {
+			FillShortcutList(hwnd, *data);
+			return TRUE;
+		}
+		break;
+	}
+	return FALSE;
+}
+
+} // namespace
+
+void DisplayKeyboardShortcuts(HWND hwnd, HMENU menu, HACCEL mainKeys, HACCEL findKeys) {
+	WCHAR fileMenu[32]{};
+	GetMenuStringW(menu, 0, fileMenu, COUNTOF(fileMenu), MF_BYPOSITION);
+	const bool chinese = std::any_of(std::begin(fileMenu), std::end(fileMenu), [](WCHAR ch) { return ch >= 0x2e80; });
+	ShortcutDialog data{{}, chinese};
+	std::map<UINT, std::wstring> labels;
+	CollectShortcutMenuLabels(menu, {}, labels);
+	if (HMENU popups = LoadMenuW(g_hInstance, MAKEINTRESOURCEW(IDR_POPUPMENU))) {
+		CollectShortcutMenuLabels(popups, {}, labels);
+		DestroyMenu(popups);
+	}
+
+	const struct { UINT id; LPCWSTR english; LPCWSTR chinese; } extraNames[] = {
+		{IDM_TAB_CLOSE, L"Close current tab", L"关闭当前标签页"},
+		{IDM_TAB_PREV, L"Switch to previous tab", L"切换到上一个标签页"},
+		{IDM_TAB_NEXT, L"Switch to next tab", L"切换到下一个标签页"},
+		{CMD_CTRLENTER, L"Insert a line break with reversed auto-indent", L"以相反的自动缩进行为插入换行"},
+		{CMD_CTRLTAB, L"Insert a literal tab character", L"插入制表符"},
+		{CMD_DECLINELIMIT, L"Decrease the long-line limit", L"减小长行限制"},
+		{CMD_DECREASENUM, L"Decrease the number", L"减小数字"},
+		{CMD_DEFAULTWINPOS, L"Restore the default window position", L"恢复默认窗口位置"},
+		{CMD_ESCAPE, L"Dismiss suggestions or run the configured Esc action", L"关闭提示或执行已设置的 Esc 操作"},
+		{CMD_FINDNEXTSEL, L"Find the next occurrence of the selection", L"查找下一处相同选区文本"},
+		{CMD_FINDPREVSEL, L"Find the previous occurrence of the selection", L"查找上一处相同选区文本"},
+		{CMD_INCLINELIMIT, L"Increase the long-line limit", L"增大长行限制"},
+		{CMD_INCREASENUM, L"Increase the number", L"增大数字"},
+		{CMD_SHIFTESC, L"Exit the editor", L"退出编辑器"},
+		{CMD_TAB_COMPLETION, L"Complete a suggestion or indent", L"接受补全或缩进"},
+		{IDACC_FIND, L"Switch to Find", L"切换到查找"},
+		{IDACC_REPLACE, L"Switch to Replace", L"切换到替换"},
+		{IDACC_FINDNEXT, L"Find next", L"查找下一个"},
+		{IDACC_FINDPREV, L"Find previous", L"查找上一个"},
+		{IDACC_REPLACENEXT, L"Replace next", L"替换下一处"},
+		{IDACC_SAVEFIND, L"Save the current search text", L"保存当前查找文本"},
+		{IDACC_SELTONEXT, L"Select to the next match", L"选到下一个匹配项"},
+		{IDACC_SELTOPREV, L"Select to the previous match", L"选到上一个匹配项"},
+	};
+	for (const auto &name : extraNames) labels.try_emplace(name.id, chinese ? name.chinese : name.english);
+
+	LoadShortcutAccelerators(data, mainKeys, ShortcutScope::Main, labels);
+	std::stable_sort(data.rows.begin(), data.rows.end(), [](const ShortcutRow &a, const ShortcutRow &b) {
+		return a.command < b.command;
+	});
+	LoadShortcutAccelerators(data, findKeys, ShortcutScope::Find, labels);
+	data.rows.push_back({ShortcutScope::Find, L"Esc", chinese ? L"关闭查找或替换窗口" : L"Close the find or replace dialog",
+		ShortcutScopeName(ShortcutScope::Find, chinese)});
+	for (const auto scope : {ShortcutScope::Editor, ShortcutScope::Global}) {
+		const auto extra = scope == ShortcutScope::Editor
+			? std::span{EditorKeys, std::size(EditorKeys)} : std::span{GlobalSearchKeys, std::size(GlobalSearchKeys)};
+		for (const auto &item : extra) {
+			data.rows.push_back({scope, item.key, chinese ? item.chinese : item.english, ShortcutScopeName(scope, chinese)});
+		}
+	}
+	ThemedDialogBoxParam(g_hInstance, MAKEINTRESOURCEW(IDD_KEYBOARD_SHORTCUTS), hwnd, KeyboardShortcutsDlgProc,
+		reinterpret_cast<LPARAM>(&data));
+}

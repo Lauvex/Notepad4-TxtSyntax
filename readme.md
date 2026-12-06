@@ -1,219 +1,212 @@
-# Notepad4 and matepath
+<p align="center"><img src="tools/images/icon/Notepad4/64.png" width="64" height="64" alt="Notepad4 TxtSyntax 图标" /></p>
 
-Notepad4 (Notepad2⨯2, Notepad2++) is a light-weight Scintilla based text editor for Windows with syntax highlighting, code folding, auto-completion and API list for many programming languages and documents, it's based on (rewritten in modern C++) Florian's [Notepad2](https://www.flos-freeware.ch/notepad2.html) and XhmikosR's [Notepad2-mod](https://xhmikosr.github.io/notepad2-mod/). matepath is a file browser plugin and based on (rewritten in modern C++) Florian's [metapath](https://www.flos-freeware.ch/archive.html).
+<h1 align="center">Notepad4 TxtSyntax</h1>
 
-[![License](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](License.txt) [![Latest release](https://img.shields.io/github/release/zufuliu/notepad4.svg)](https://github.com/zufuliu/notepad4/releases) [![Downloads](https://img.shields.io/github/downloads/zufuliu/notepad4/total.svg)](https://github.com/zufuliu/notepad4/releases)
+<p align="center"><strong>面向 TXT 文档与日常笔记的轻量 Windows 编辑器</strong></p>
 
-## Binaries
-Latest development builds (artifacts in Release configuration for each compiler and platform) are available on [GitHub Actions](https://github.com/zufuliu/notepad4/actions) and [AppVeyor](https://ci.appveyor.com/project/zufuliu/notepad4). Or you can build from source, see [Wiki](https://github.com/zufuliu/notepad4/wiki/Build-Notepad4).
+<p align="center"><img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square" alt="Windows" /> <img src="https://img.shields.io/badge/Language-C%20%2F%20C%2B%2B-00599C?style=flat-square" alt="C 和 C++" /> <img src="https://img.shields.io/badge/UI-Win32-0078D4?style=flat-square" alt="Win32 原生界面" /> <img src="https://img.shields.io/badge/Editor-Scintilla-555555?style=flat-square" alt="Scintilla" /> <a href="License.txt"><img src="https://img.shields.io/badge/License-BSD%203--Clause-526A50?style=flat-square" alt="BSD 3-Clause" /></a></p>
 
-| GitHub Actions (MSVC, Clang, GCC) | AppVeyor (MSVC, Clang) |
-| --------------- | -------- |
-| [![Build status](https://github.com/zufuliu/notepad4/workflows/CI/badge.svg)](https://github.com/zufuliu/notepad4/actions) | [![Build status](https://ci.appveyor.com/api/projects/status/github/zufuliu/notepad4?branch=main&svg=true)](https://ci.appveyor.com/project/zufuliu/notepad4) |
+<p align="center"><a href="https://github.com/Lauvex/Notepad4-TxtSyntax/releases">下载发行版</a> · <a href="#个人版功能">个人版功能</a> · <a href="#界面预览">界面预览</a> · <a href="#快速开始">快速开始</a> · <a href="#默认设置">默认设置</a> · <a href="#设置备份与恢复">备份与恢复</a> · <a href="#从源码构建">从源码构建</a></p>
 
-## [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots)
-![v24.07 HD](https://raw.githubusercontent.com/wiki/zufuliu/notepad4/screenshots/v24.07HD.png)
+---
 
-## Changes compared to [Notepad2](https://www.flos-freeware.ch/notepad2.html) or [Notepad2-mod](https://xhmikosr.github.io/notepad2-mod/):
+**Notepad4 TxtSyntax** 基于 [Notepad4 v26.10r6392](https://github.com/zufuliu/notepad4/releases/tag/v26.10r6392)，补充了编辑纯文本、整理笔记和管理编辑器设置时需要的功能。界面提供简体中文和英文。
 
-* Support for bookmarks
-* Option to mark all occurrences of a word or selection, and show matched count
-* [Enhanced auto-completion for words and functions](https://github.com/zufuliu/notepad4/wiki/Auto-Completion-in-Notepad4)
-* [Context-based auto-completion for some words](https://github.com/zufuliu/notepad4/wiki/Auto-Completion-in-Notepad4#context-based-auto-completion)
-* [Enhanced auto indentation](https://github.com/zufuliu/notepad4/wiki/Auto-Completion-in-Notepad4#auto-indent-text)
-* [Auto completion for braces, brackets and quotes](https://github.com/zufuliu/notepad4/wiki/Auto-Completion-in-Notepad4#auto-insert-text)
-* [Color preview via CallTip and click CallTip to open color dialog](https://github.com/zufuliu/notepad4/wiki/CallTip)
-* Support Base64 encoding and decoding
-* Syntax highlighting, code folding and API list for (see built-in [file extension list](doc/FileExt.txt)):
-	* Plain Text
-	* [ABAQUS](tools/lang/ABAQUS.inp)
-	* [ActionScript](tools/lang/ActionScript.as) for ActionScript 3 and 4.
-	* Android Smali, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#android-smali)
-		* [javap](https://docs.oracle.com/en/java/javase/17/docs/specs/man/javap.html)
-		* [Jasmin](https://jasmin.sourceforge.net/)
-	* ANSI Art
-	* [ANSYS](tools/lang/APDL.cdb) Parametric Design Language
-	* Assembler, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#assembler)
-		* MASM
-		* GNU Assembler
-		* [NASM](https://nasm.us/)
-	* [Asymptote Vector Graphics Language](tools/lang/Asymptote.asy), up to Asymptote 2.70.
-	* [AutoHotkey_L](tools/lang/AutoHotkey_L.ahk) and [AutoHotkey_H](tools/lang/AutoHotkey_H.ahk) Script, up to v2.
-	* [AutoIt3](tools/lang/AutoIt3.au3) Script, up to 3.3.16.
-	* [AviSynth Script](tools/lang/AviSynth.avs), up to AviSynth 2.6, AviSynth+ 3.6, GScript 1.1.
-	* [AWK](tools/lang/Awk.awk), up to GNU AWK 5.3.
-	* [Batch Script](tools/lang/Batch.bat), [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#batch)
-	* [blockdiag](tools/lang/blockdiag.diag), seqdiag, actdiag and nwdiag
-	* [C#](tools/lang/CSharp.cs), up to C# 14.0. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#c)
-		* [Vala](https://wiki.gnome.org/Projects/Vala) 0.54
-	* C/C++, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#cc)
-		* Objective-C/C++, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#objective-cc)
-		* [C Standard Library](tools/lang/C.c), up to C23.
-		* [C++ STL](tools/lang/CPP.cpp), up to C++23.
-	* [Cangjie (仓颉)](tools/lang/Cangjie.cj), up to Cangjie 2025.
-	* [CSS Style Sheet](tools/lang/CSS.css), up to May 2026.
-		* [SCSS Style Sheet](tools/lang/SCSS.scss), up to Dart Sass 1.50.
-		* [Less Style Sheet](tools/lang/Less.less), up to Less 4.1.
-		* [HSS Style Sheet](tools/lang/HSS.hss)
-	* [CMake](tools/lang/CMake.cmake), up to CMake 3.29. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#cmake)
-	* [CoffeeScript](tools/lang/CoffeeScript.coffee), CoffeeScript 2.7.
-	* Common Intermediate Language
-	* Configuration / Properties File
-		* Apache Configuration File
-	* [CSV File](https://www.rfc-editor.org/rfc/rfc4180)
-	* [D](tools/lang/D.d), up to D language 2.0.
-	* [Dart](tools/lang/Dart.dart), up to Dart 3.11.
-	* Diff/Patch File
-	* [Elixir](tools/lang/Elixir.ex), up to Elixir 1.19.
-	* [Erlang](tools/lang/Erlang.erl), up to Erlang/OTP 28.4.
-	* [F#](tools/lang/FSharp.fs), up to F# 10.0.
-	* [Fortran](tools/lang/Fortran.f), up to Fortran 2023.
-	* [GN Build](tools/lang/GN.gn), up to GN 2019-03-13.
-	* [Go](tools/lang/Go.go), up to Go 1.26.
-		* [Go+ (GoPlus)](https://goplus.org/) and the Q language
-	* [Gradle](tools/lang/Gradle.gradle), up to Gradle 8.3, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#gradle)
-	* [GraphViz Dot](tools/lang/GraphViz.dot), up to GraphViz 2.49, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#graphviz)
-	* [Groovy](tools/lang/Groovy.groovy), up to Groovy 5.0.
-	* [Haskell](tools/lang/Haskell.hs), up to GHC 9.6.
-	* [Haxe](tools/lang/Haxe.hx), up to Haxe 4.3.
-	* [HTML](tools/lang/html.html), up to [WHATWG](https://html.spec.whatwg.org/multipage/) May 2026. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#html)
-		* ASP
-		* ASP.NET
-		* JSP and JSP XML Syntax
-		* PHP
-	* INI Configuration File
-	* [Inno Setup](tools/lang/InnoSetup.iss), up to Inno Setup 6.2.
-	* [Boost Jam](tools/lang/Jamfile.jam), up to Jam 4.4.
-	* [Java](tools/lang/Java.java), up to Java 25. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#java)
-		* [BeanShell](https://github.com/beanshell/beanshell)
-	* [JavaScript](tools/lang/JavaScript.js), up to ECMAScript 2026 with [JSX](https://facebook.github.io/jsx/) and [Web APIs](https://developer.mozilla.org/en-US/docs/Web/API).
-	* [JSON](https://www.json.org) and [JSON5](https://json5.org/) Document
-	* [Julia Script](tools/lang/Julia.jl), up to Julia 1.9. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#julia)
-	* [Kotlin](tools/lang/Kotlin.kt), up to Kotlin 2.3.
-	* [LaTeX](tools/lang/LaTeX.tex)
-	* Lisp Script (Common Lisp, Clojure, Scheme, etc.)
-	* [LLVM IR](tools/lang/LLVM.ll), up to LLVM 21.
-		* [MLIR](tools/lang/MLIR.mlir)
-	* [Lua Script](tools/lang/Lua.lua), up to Lua 5.5.
-	* Makefile, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#makefile)
-		* nmake
-		* gmake
-		* Borland bmake
-		* qmake
-		* ninja
-	* Markdown, up to [CommonMark](https://spec.commonmark.org/) 0.31, with following extensions:
-		* [GitHub Flavored Markdown](https://github.github.com/gfm/)
-		* [GitLab Flavored Markdown](https://docs.gitlab.com/ee/user/markdown.html)
-		* [Pandoc’s Markdown](https://pandoc.org/MANUAL.html#pandocs-markdown)
-	* [Mathematica](tools/lang/Mathematica.nb) and [WolframScript](https://www.wolfram.com/wolframscript/)
-	* MATLAB, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#matlab-octave)
-		* Octave
-		* Scilab
-		* Gnuplot
-	* [Nim Script](tools/lang/Nim.nim), up to Nim 2.2.
-	* [Nullsoft Scriptable Install System](tools/lang/NSIS.nsi), up to NSIS 3.09.
-	* [OCaml](tools/lang/OCaml.ml), up to OCaml 5.0.
-	* Pascal, Delphi
-	* [Perl](tools/lang/Perl.pl), up to Perl 5.42. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#perl)
-	* [PowerBuilder](tools/lang/PowerBuilder.srf), up to PowerBuilder 2025.
-	* [PowerShell](tools/lang/PowerShell.ps1), up to PowerShell 7.2.
-	* [Python](tools/lang/Python.py), up to Python 3.15. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#python)
-	* [PHP Script](tools/lang/PHP.php), up to PHP 8.5. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#php)
-	* Windows Rescouce Script
-	* [R](tools/lang/R.r), up to R 4.2.
-	* [REBOL](tools/lang/Rebol.r) 3 and [Red](tools/lang/Red.red)
-	* [Ruby](tools/lang/Ruby.rb), up to Ruby 4.1 [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#ruby)
-	* [Rust](tools/lang/Rust.rs), up to Rust 1.91. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#rust)
-	* [SAS](tools/lang/SAS.sas), up to SAS Viya 2024.06.
-	* [Scala](tools/lang/Scala.scala), up to Scala 3.2.
-	* Shell Script
-		* [Bash](tools/lang/Bash.sh) likes (sh, bash, dash, ash, zsh, ksh), up to Bash 5.3. [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#shell-script)
-		* [C Shell](tools/lang/CShell.csh) (csh, tcsh), up to tcsh 6.24.
-		* [M4 Macro](https://www.gnu.org/software/m4/) and [Autoconf](https://www.gnu.org/software/autoconf/)
-	* SQL Query
-		* [SQL Standard](tools/lang/SQL.sql), up to SQL:2016.
-		* [MySQL](tools/lang/MySQL.sql), up to MySQL 8.0, MariaDB 10.9.
-		* [SQLite3](tools/lang/SQLite3.sql), up to 3.44.
-		* [PostgreSQL](tools/lang/PostgreSQL.sql), PostgreSQL 14.
-		* [Transact-SQL](tools/lang/Transact-SQL.sql), SQL Server 2019.
-		* [Oracle](tools/lang/Oracle.sql), Oracle 20, incomplete.
-	* [Swift](tools/lang/Swift.swift), up to Swift 6.2.
-	* TCL, [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#tcl)
-	* [Texinfo](tools/lang/Texinfo.texi), up to Texinfo 7.3.
-	* [TOML File](https://toml.io/)
-	* [TypeScript](tools/lang/TypeScript.ts), up to TypeScript 7.0.
-	* [Typst](tools/lang/Typst.typ), up to Typst 0.14.
-	* Visual Basic, [VB.NET](tools/lang/VB.NET.vb), [VB 6.0 and VBA](tools/lang/VBA.bas)
-	* [VBScript](tools/lang/VBScript.vbs)
-	* [VHDL](tools/lang/VHDL.vhdl), up to VHDL 2019.
-	* Verilog HDL, up to [Verilog](tools/lang/Verilog.v) 2005 and [SystemVerilog](tools/lang/SystemVerilog.sv) 2017.
-	* [Vim Script](tools/lang/Vim.vim)
-	* [WebAssembly](https://github.com/WebAssembly/wabt/blob/main/src/lexer-keywords.txt), up to wabt 1.0.
-	* [WinHex Script](tools/lang/WinHex.whs) and template, up to WinHex 20.9.
-	* [XML Document](tools/lang/XML.xml), [Screenshots](https://github.com/zufuliu/notepad4/wiki/Screenshots#xml)
-		* [XML Schema](https://www.w3.org/XML/Schema)
-		* [XML Stylesheet](https://www.w3.org/Style/XSL/)
-		* SGML and DTD
-		* Apple Property List
-		* [SVG](https://www.w3.org/TR/SVG2/)
-	* [YAML Document](https://yaml.org/)
-	* [Zig](tools/lang/Zig.zig), up to Zig 0.13.
-	* Many Others
-* Toggle fold for specific level, shortcuts: <kbd>Alt</kbd>+<kbd>Number</kbd>
-* Toggle fold for current block without scrolling back to the block start line, shortcut: <kbd>Alt</kbd>+<kbd>C</kbd>, or context menu "Toggle Fold"
-* Improved support for Chinese, Japanese and Korean: inline mode IME, word wrapping, word selection, case conversions, etc.
-* Insert new GUID and current timestamps
-* Number conversion between decimal, hexadecimal, octal and binary
-* Display caret location and length of selected text in count of characters
-* Improved regex support with [Boost regex library](https://www.boost.org/doc/libs/release/libs/regex/doc/html/boost_regex/syntax/perl_syntax.html)
-* Improved support for NFO ANSI art
-* Support various [Windows system integration](https://github.com/zufuliu/notepad4/wiki/System-Integration)
-* Support high DPI display with HD version
-* Support rendering using Direct2D DirectWrite, and switch between GDI and Direct2D
-* Support font ligature with font like [FiraCode](https://github.com/tonsky/FiraCode) in Direct2D mode
-* Support color font (Windows 8.1 and above) in Direct2D mode, useful to display color [Emoji](https://unicode.org/emoji/charts/full-emoji-list.html) 😊 and others
-* Experimental support for RTL layout (GDI) and bidirectional (Direct2D), useful for Arabic and Hebrew
-* Support using fractional font size
-* Support full screen mode
-* Support compress & pretty for CSS, JavaScript, JSON and JSON5
-* Support copy as RTF
-* Support evaluate expression
-* Support text transliteration
-* Support URL highlighting
-* Support drag and drop file from Visual Studio, Android Studio, IntelliJ IDEA, etc.
-* Other various major or minor changes and tweaks
+> **开发版提示**：个人版仍在持续修改，**可能存在 bug**。升级前请保留 `Documents\Notepad4-TxtSyntax\Config` 和 `Backups`；遇到问题请附上版本号、复现步骤和截图。
 
-## Supported Operating Systems:
-* Windows Vista, 7, 8, 8.1, 10 and 11, both 32-bit and 64-bit
-* Windows Server 2008, 2012, 2016, 2019, 2022 and 2025, both 32-bit and 64-bit
-* Windows 10 and 11 on ARM64
-* Windows XP, Windows Server 2003 and Windows 8/8.1 on ARM32 (Windows RT) using [v25.06r5696](https://github.com/zufuliu/notepad4/releases/tag/v25.06r5696)
-* Other systems using [Wine](https://www.winehq.org/)
+## 个人版功能
 
-## Contributors:
-* [XhmikosR](https://xhmikosr.github.io/notepad2-mod/)
-* [Kai Liu](https://code.kliu.org/misc/notepad2/)
-* [RL Vision](https://www.rlvision.com/notepad2/about.asp)
-* Aleksandar Lekov
-* Bruno Barbieri
-* Homam
-* Everyone else on [GitHub](https://github.com/zufuliu/notepad4/graphs/contributors) and on Notepad2-mod's [Contributor List](https://github.com/XhmikosR/notepad2-mod/graphs/contributors)
+- **TXT Syntax 高亮**。打开 `.txt` 文件即可区分章节标题、列表、链接、日期和数字。按 `F12` 可选择其他语法。
+- **多标签页**。在一个窗口打开多个文档，支持固定、拖拽排序和切回已打开的文件。开关位于 **设置 → 个人功能 → 多标签页**；从资源管理器打开的文件会进入已有窗口的标签页。
+- **全局搜索**。按 `Ctrl+Shift+Q` 搜索菜单命令、已打开的标签及其正文、当前文档和最近文件。菜单命令支持用空格分隔多个关键词，顺序不限；文件名、路径和正文按连续文本匹配。
+- **菜单与主题**。默认使用按功能分组的菜单，可在 **设置 → 按功能分组的菜单** 切换布局。主题入口位于分组布局的 **设置 → 主题风格**，或官方布局的 **语法高亮 → 主题风格**。
+- **自定义主题**。内置主题可直接应用。在 **主题风格 → 管理主题** 中选中内置主题，点 **复制到自定义** 并选择 3 个槽位之一，再调颜色、名称或打开 INI。更改会实时预览到示例和主窗口，保存后写入该槽位。
+- **全部设置**。从 **设置 → 全部设置** 按分类或关键词查找设置；窗口可调整大小。支持的开关可按单项或分类即时重置，全部恢复默认会在下次启动时生效。其他个人窗口（包括主题管理）保持固定尺寸，避免布局错位。
+- **快捷键汇总**。从 **帮助 → 快捷键汇总** 按键位、操作名称或菜单路径搜索，也可按窗口或使用场景筛选。
+- **状态栏编码入口**。单击状态栏的编码名称，为当前文档选择编码。
+- **设置备份与恢复**。从 **设置 → 备份与恢复** 管理本地和 WebDAV 历史，按版本和范围恢复设置。备份窗口只管理版本，不提供差异预览。
+- **文件夹打开**。标签页右键 **打开所在文件夹** 使用资源管理器；编辑器中的文件夹跳转和 **文件 → 浏览** 默认使用 matepath，关闭 **设置 → 使用 matepath 打开文件夹** 后才回退到资源管理器。
+- **个人版帮助**。从 **帮助 → 个人版功能与设置** 打开独立说明窗口，按功能、快捷键、matepath 和数据目录分段显示，支持滚动和复制。
+- **个人版项目主页**。从 **帮助 → 个人版项目主页** 打开个人版仓库。
 
-## More information:
-* [Florian's Notepad2 website](https://www.flos-freeware.ch/notepad2.html)
-* [XhmikosR's Notepad2-mod website](https://xhmikosr.github.io/notepad2-mod/)
-* [Scintilla's website](https://www.scintilla.org/)
-* [Build Notepad4 and matepath](https://github.com/zufuliu/notepad4/wiki/Build-Notepad4)
-* [Localization](https://github.com/zufuliu/notepad4/wiki/Localization)
-	* [Deutsch](https://github.com/zufuliu/notepad4/tree/main/locale/de) by [@xelsios](https://github.com/xelsios)
-	* [French](https://github.com/zufuliu/notepad4/tree/main/locale/fr) by [@VoilierBleu](https://github.com/VoilierBleu)
-	* [Italiano](https://github.com/zufuliu/notepad4/tree/main/locale/it) by [@Matteo-Nigro](https://github.com/Matteo-Nigro)
-	* [Polish](https://github.com/zufuliu/notepad4/tree/main/locale/pl) by [@kbabol](https://github.com/kbabol) and [@miroslaw-zylewicz](https://github.com/miroslaw-zylewicz)
-	* [Português (Brasil)](https://github.com/zufuliu/notepad4/tree/main/locale/pt-BR) by [@DAVIDVS-PR1MVS](https://github.com/DAVIDVS-PR1MVS)
-	* [Русский](https://github.com/zufuliu/notepad4/tree/main/locale/ru) by [@tretdm](https://github.com/tretdm) and [@Dimmitrius](https://github.com/Dimmitrius)
-	* [日本語](https://github.com/zufuliu/notepad4/tree/main/locale/ja) by [@maboroshin](https://github.com/maboroshin)
-	* [中文 (繁體)](https://github.com/zufuliu/notepad4/tree/main/locale/zh-Hant)
-	* [中文 (简体)](https://github.com/zufuliu/notepad4/tree/main/locale/zh-Hans)
-	* [한국어](https://github.com/zufuliu/notepad4/tree/main/locale/ko) by [@VenusGirl](https://github.com/VenusGirl)
-	* [한국어](https://teus.me/Notepad4) by [@bluenlive](https://github.com/bluenlive)
-* [Notepad4 Wiki](https://github.com/zufuliu/notepad4/wiki)
+## 界面预览
+
+<details open>
+<summary><strong>TXT Syntax 高亮</strong></summary>
+
+![松林浅色主题下的 TXT Syntax，展示章节标题、列表、日期及数字高亮](doc/screenshots/txt-syntax.png)
+
+</details>
+
+<details>
+<summary><strong>主题管理与英文界面</strong></summary>
+
+![松林浅色主题下的管理主题窗口，左侧为配色项目，右侧为实时预览](doc/screenshots/theme-editor.png)
+
+![英文界面下的 TXT Syntax 文档](doc/screenshots/english-ui.png)
+
+</details>
+
+<details>
+<summary><strong>个人版帮助</strong></summary>
+
+![个人版功能与设置帮助窗口，按功能、全局搜索、matepath、数据目录和快捷键分段](doc/screenshots/personal-guide.png)
+
+</details>
+
+<details>
+<summary><strong>全局搜索与全部设置</strong></summary>
+
+![全局搜索按菜单路径归并字体相关命令](doc/screenshots/global-search.png)
+
+![全部设置左侧为分类树，右侧为可操作的设置项](doc/screenshots/all-settings.png)
+
+</details>
+
+<details>
+<summary><strong>快捷键汇总</strong></summary>
+
+![快捷键汇总显示快捷键、操作或菜单路径和适用范围](doc/screenshots/keyboard-shortcuts.png)
+
+</details>
+
+<details>
+<summary><strong>备份与恢复</strong></summary>
+
+![备份与恢复窗口中的自动备份、版本列表与恢复范围](doc/screenshots/settings-backup.png)
+
+</details>
+
+## 快速开始
+
+1. 从 [GitHub Releases](https://github.com/Lauvex/Notepad4-TxtSyntax/releases) 下载便携 ZIP，解压后运行 `Notepad4.exe`。
+2. 需要切换语言时，从设置菜单打开「语言」，选择简体中文或英文后重启。官方菜单布局的语言入口位于「外观」下。
+3. 打开 `.txt` 文档使用 TXT Syntax。在 **帮助 → 个人版功能与设置** 查看新增功能入口。
+
+### 全局搜索
+
+按 `Ctrl+Shift+Q` 打开浮动搜索。搜索菜单命令时，可以用空格分隔关键词，顺序不限。例如「字体 代码」可找到「默认代码字体」。文件名、路径与正文按连续文本匹配。
+
+同一菜单路径的结果默认展开，悬停在命令上可查看完整路径。按方向键浏览结果，按 `Enter` 执行命令或跳转。执行后可继续搜索，按 `Esc` 关闭窗口。搜索面板可调整大小，每次重新打开时恢复默认大小。
+
+### 新增快捷键
+
+| 快捷键 | 操作 |
+| --- | --- |
+| `Ctrl+Shift+Q` | 打开全局搜索 |
+| `Ctrl+Alt+Page Up` | 切换到上一个标签页 |
+| `Ctrl+Alt+Page Down` | 切换到下一个标签页 |
+| `Ctrl+Shift+F4` | 关闭当前标签页。已固定的标签页需先取消固定。 |
+
+## 默认设置
+
+个人版默认启用全部功能。旧版 `Personal.ini` 升级到 `Version=2` 时会一次性启用下列开关；之后用户手动关闭的项仍会保留。
+
+| 设置 | 默认值 |
+| --- | --- |
+| `.txt` 的语法高亮 | TXT Syntax |
+| 菜单布局和界面主题 | 按功能分组的菜单、官方浅色主题 |
+| 多标签页、全局搜索、恢复标签页 | 开启 |
+| 退出时备份设置 | 开启，有变化时生成本地备份 |
+| WebDAV | 功能开启；未填写地址时不会上传 |
+| 备份历史与恢复范围 | 默认查看本地历史，每个位置保留 10 份；恢复时默认勾选所有范围 |
+| 窗口尺寸 | 全部设置可调整；其他个人窗口和主题管理固定尺寸 |
+| 界面语言 | 跟随系统，提供简体中文和英文 |
+
+## 设置备份与恢复
+
+- **自动备份**。启用「退出时备份更改」后，退出时如有设置变更，会创建本地版本。勾选「同步到 WebDAV」可同时上传。每处默认保留 10 份，可设置为 1 到 100 份。
+- **手动备份**。在「备份版本」中选中本地或 WebDAV，列表自动刷新，备份按钮显示当前目的地。也可将设置导出为独立的 `.n4cfg` 文件。
+- **版本恢复**。选择历史版本或本地归档，再勾选要恢复的范围。编辑器与界面、主题配色与样式、matepath 设置默认全部勾选。常用编辑器设置即时刷新，启动选项在相应程序下次打开时应用。
+- **WebDAV 凭据**。密码存储在 Windows 凭据管理器中。再次打开连接设置时，可通过凭据状态判断密码是否已保存。
+
+## 数据目录
+
+所有个人数据默认位于 Windows「文档」下的 `Notepad4-TxtSyntax`，不会写入程序目录：
+
+```text
+Documents\Notepad4-TxtSyntax\
+├── Config\             Notepad4.ini、Personal.ini、matepath.ini、主题配置
+├── Backups\Settings\   *.n4cfg 备份和 Cloud.receipt
+├── Exports\            手动导出的 *.n4cfg
+└── Recovery\           恢复和 WebDAV 同步使用的临时文件
+```
+
+程序启动时会创建 `Config`、`Backups\Settings`、`Exports` 和 `Recovery`。下载新版后会自动读取这里已有的设置；`Personal.ini` 与官方 `Notepad4.ini` 分离。
+
+## 技术栈
+
+| 技术 | 用途 |
+| --- | --- |
+| **C17 / C++、Win32、Windows SDK** | 桌面应用、系统控件与资源 |
+| **Scintilla** | 编辑组件与 TXT Syntax 词法分析 |
+| **WinHTTP、Windows 凭据管理器** | WebDAV 通信与密码存储 |
+| **Windows 资源编译器** | 英文资源和简体中文语言 DLL |
+| **MSVC、MSBuild、PowerShell** | 本地构建、检查与便携归档 |
+
+## 源码改动
+
+| 模块 | 主要改动 |
+| --- | --- |
+| **TXT Syntax** | [LexTxtSyntax.cxx](scintilla/lexers/LexTxtSyntax.cxx) 实现词法规则，[stlTxtSyntax.cpp](src/EditLexers/stlTxtSyntax.cpp) 注册扩展名、关键字和样式。 |
+| **菜单与主题** | [MenuLayout.cpp](src/Personal/Settings/MenuLayout.cpp) 组织菜单，[PersonalThemes.cpp](src/Personal/Theme/PersonalThemes.cpp) 管理预设与窗口配色，[ThemeEditor.cpp](src/Personal/Theme/ThemeEditor.cpp) 实现管理窗口，[Styles.cpp](src/Styles.cpp) 应用编辑区及语法样式。 |
+| **多标签页** | [TabStrip.cpp](src/Personal/Tabs/TabStrip.cpp) 负责标签栏布局与绘制，[TabOpenRouter.cpp](src/Personal/Tabs/TabOpenRouter.cpp) 负责进程间文件转交，[TabBarUi.cpp](src/Personal/Tabs/TabBarUi.cpp) 负责标签交互和资源管理器文件夹跳转。 |
+| **搜索与设置** | [GlobalSearch.cpp](src/Personal/Search/GlobalSearch.cpp) 负责全局搜索，[SettingsDialog.cpp](src/Personal/Settings/SettingsDialog.cpp) 管理全部设置的分类、表单和重置，[PersonalGuide.cpp](src/Personal/Settings/PersonalGuide.cpp) 提供独立帮助窗口。 |
+| **帮助与提示** | [Dialogs.cpp](src/Dialogs.cpp) 负责快捷键汇总和主页链接，[PersonalGuide.cpp](src/Personal/Settings/PersonalGuide.cpp) 负责个人版说明，[DarkMode.cpp](src/DarkMode.cpp) 与 [Helpers.cpp](src/Helpers.cpp) 让确认框和状态提示相对触发窗口居中。 |
+| **备份与配置** | [PersonalStorage.cpp](src/Personal/Storage/PersonalStorage.cpp) 管理本地与 WebDAV 版本、恢复归档和凭据，[matepath.cpp](matepath/src/matepath.cpp) 接入统一配置目录。 |
+| **语言与构建** | 英文和简中分别使用 [Notepad4.rc](src/Notepad4.rc) 与 [简中资源](locale/zh-Hans/Notepad4.rc)。Visual Studio 构建入口在 [build/VisualStudio](build/VisualStudio)。 |
+
+## 个人版结构
+
+个人实现集中在 `src/Personal`，官方文件只保留入口级 `// Personal:` 钩子；结构约定和上游合并流程见 [UPSTREAM.md](UPSTREAM.md)。
+
+| 位置 | 作用 |
+| --- | --- |
+| [src/Personal/Tabs](src/Personal/Tabs) | 标签工作区、标签栏布局/绘制/交互、进程间文件转交和标签会话控制器。 |
+| [src/Personal/Settings](src/Personal/Settings) | 菜单布局、全部设置窗口、个人版帮助窗口、快捷键汇总、Personal.ini schema 与重置。 |
+| [src/Personal/Search](src/Personal/Search) | 全局搜索窗口、结果收集、选项和历史。 |
+| [src/Personal/Theme](src/Personal/Theme) | 主题预设、配色加载、主题编辑器和窗口配色。 |
+| [src/Personal/Storage](src/Personal/Storage) | 本地/WebDAV 备份、恢复归档、凭据和配置目录。 |
+| [src/Personal/Syntax](src/Personal/Syntax) | 旧版语法配置兼容和 TXT Syntax 样式接入。 |
+| [src/Personal/Resources](src/Personal/Resources) | 个人对话框、字符串和资源 ID；官方 rc 只留 include。 |
+| [build/Personal.props](build/Personal.props) | 通配收录 `src/Personal` 源文件，并把默认配置复制到输出目录。 |
+| `Config/Personal.ini` | 个人设置（含 `Version=2`），与官方 `Notepad4.ini` 分离。 |
+
+
+## 从源码构建
+
+在 Windows 上安装 Visual Studio 的 **使用 C++ 的桌面开发** 工作负载。在命令提示符中切换到仓库根目录，再运行以下命令。
+
+```bat
+build\VisualStudio\build.bat Build x64 Release 1
+locale\build.bat Build x64 Release 1
+```
+
+输出目录为 `build\bin\Release\x64\`。英文资源内置在 `Notepad4.exe` 和 `matepath.exe` 中，简中资源位于输出目录的 `locale\zh-Hans\`。如果脚本找不到安装在自定义目录中的 Visual Studio，可先把 `VSINSTALLDIR` 设为对应安装目录。
+
+### 本地打包
+
+构建后可用 PowerShell 打包发布文件。发布 ZIP 至少包含：
+
+```text
+Notepad4.exe
+matepath.exe
+locale\zh-Hans\Notepad4.dll
+locale\zh-Hans\matepath.dll
+*.ini-default
+License.txt / readme.md / version.txt
+```
+
+发布用 ZIP 命名为 `Notepad4-TxtSyntax-v26.10r6392-win64.zip`，附带 [TXT Syntax 的 MIT 许可](licenses/TXT-Syntax-MIT.txt) 和根目录的 `License.txt`。
+
+## 已知限制
+
+- 个人版为持续开发版本，**可能存在 bug**；发布说明会同步列出主要风险。
+- 备份导出和主题导入导出使用 Windows 文件选择器，不使用 matepath；matepath 只负责文件夹/文件浏览窗口。
+- 全局搜索的空格分隔关键词目前主要用于菜单命令；正文和最近文件按连续文本匹配。
+- 主题名称为用户输入内容，切换英文界面后不会自动翻译。
+
+## 上游与许可
+
+- 上游项目和发行记录见 [Notepad4 官方仓库](https://github.com/zufuliu/notepad4)。
+- 上游及第三方许可见 [License.txt](License.txt)。TXT Syntax 的 MIT 许可见 [TXT-Syntax-MIT.txt](licenses/TXT-Syntax-MIT.txt)。

@@ -1,0 +1,27 @@
+name: TxtSyntax Windows x64
+
+on:
+  push:
+    branches: [personal/rebuild-v26.10r6392]
+  pull_request:
+    branches: [personal/rebuild-v26.10r6392]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build editor and Simplified Chinese resources
+        shell: cmd
+        run: |
+          call build\VisualStudio\build.bat Build x64 Release 1
+          if errorlevel 1 exit /b 1
+          call locale\build.bat Build x64 Release 1
+          if errorlevel 1 exit /b 1
+          if not exist build\bin\Release\x64\Notepad4.exe exit /b 1
+          if not exist build\bin\Release\x64\matepath.exe exit /b 1
+          if not exist build\bin\Release\x64\locale\zh-Hans\Notepad4.dll exit /b 1
+          if not exist build\bin\Release\x64\locale\zh-Hans\matepath.dll exit /b 1

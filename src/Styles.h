@@ -84,7 +84,6 @@ enum StyleLoadFlag {
 extern PEDITLEXER pLexCurrent;
 extern int np2LexLangIndex;
 extern int np2StyleTheme;
-extern WCHAR darkStyleThemeFilePath[MAX_PATH];
 
 void	Style_ReleaseResources() noexcept;
 void	Style_Load() noexcept;
@@ -101,6 +100,10 @@ void	Style_DetectBaseFontSize(HMONITOR hMonitor) noexcept;
 HFONT	Style_CreateCodeFont(UINT dpi) noexcept;
 void	Style_OnDPIChanged(LPCEDITLEXER pLex) noexcept;
 void	Style_OnStyleThemeChanged(int theme) noexcept;
+LPCWSTR	Style_GetThemeFilePath() noexcept;
+bool	Style_InitThemeFile() noexcept;
+bool	Style_CopyLegacyTheme(int preset, LPCWSTR target) noexcept;
+void	Style_SavePendingThemeStyles() noexcept;
 void	Style_InitDefaultColor() noexcept;
 void	Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept;
 bool	Style_SetLexerFromFile(LPCWSTR lpszFile) noexcept;

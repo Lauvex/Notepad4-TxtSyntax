@@ -3,3 +3,6 @@
 *.sh	text eol=lf
 *.bat	text eol=crlf
 *.ini	text working-tree-encoding=UTF-16LE-BOM eol=CRLF
+
+# Resource scripts are stored byte-exact (CRLF) so upstream rc diffs stay minimal.
+*.rc -text

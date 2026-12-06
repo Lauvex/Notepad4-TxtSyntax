@@ -360,6 +360,8 @@ BEGIN
 	END
 	POPUP "&Search"
 	BEGIN
+		MENUITEM "&Global Search...\tCtrl+Shift+Q", IDM_GLOBAL_SEARCH
+		MENUITEM SEPARATOR
 		MENUITEM "&Find...\tCtrl+F",				IDM_EDIT_FIND
 		MENUITEM "Sa&ve Find Text\tAlt+F3",			IDM_EDIT_SAVEFIND
 		MENUITEM "Find &Next\tF3",					IDM_EDIT_FINDNEXT
@@ -500,8 +502,28 @@ BEGIN
 		MENUITEM "&Use Default Code Style\tShift+F12",IDM_VIEW_USEDEFAULT_CODESTYLE
 		POPUP "St&yle Theme"
 		BEGIN
-			MENUITEM "&Default",					IDM_VIEW_STYLE_THEME_DEFAULT
-			MENUITEM "Dar&k",						IDM_VIEW_STYLE_THEME_DARK
+			MENUITEM "Official · &Light", IDM_VIEW_STYLE_THEME_DEFAULT
+			MENUITEM "Official · Dar&k", IDM_VIEW_STYLE_THEME_DARK
+			MENUITEM "Solarized · Light",				IDM_STYLE_SOLARIZED_LIGHT
+			MENUITEM "Tango Warm · Dark",				IDM_STYLE_TANGO_WARM_DARK
+			MENUITEM "Gruvbox · Light",				IDM_STYLE_GRUVBOX_LIGHT
+			MENUITEM "Gruvbox · Dark",				IDM_STYLE_GRUVBOX_DARK
+			MENUITEM "Graphite · Light", IDM_THEME_GRAPHITELIGHT
+			MENUITEM "Graphite · Dark", IDM_THEME_GRAPHITEDARK
+			MENUITEM "Mist Blue · Light", IDM_THEME_MISTBLUELIGHT
+			MENUITEM "Mist Blue · Dark", IDM_THEME_MISTBLUEDARK
+			MENUITEM "Pine · Light", IDM_THEME_PINELIGHT
+			MENUITEM "Pine · Dark", IDM_THEME_PINEDARK
+			MENUITEM "Plum · Light", IDM_THEME_PLUMLIGHT
+			MENUITEM "Plum · Dark", IDM_THEME_PLUMDARK
+			MENUITEM "Sandstone · Light", IDM_THEME_SANDSTONELIGHT
+			MENUITEM "Sandstone · Dark", IDM_THEME_SANDSTONEDARK
+			MENUITEM SEPARATOR
+			MENUITEM "Custom 1", IDM_THEME_CUSTOM1
+			MENUITEM "Custom 2", IDM_THEME_CUSTOM2
+			MENUITEM "Custom 3", IDM_THEME_CUSTOM3
+			MENUITEM SEPARATOR
+			MENUITEM "Manage Themes...", IDM_THEME_EDIT_COLORS
 		END
 		MENUITEM SEPARATOR
 		POPUP "&Text File"
@@ -627,18 +649,8 @@ BEGIN
 			POPUP "&Language"
 			BEGIN
 				MENUITEM "&System Language",		IDM_LANG_USER_DEFAULT
-				MENUITEM "Deutsch",					IDM_LANG_GERMAN
 				MENUITEM "English",					IDM_LANG_ENGLISH_US
-				MENUITEM "Français",				IDM_LANG_FRENCH_FRANCE
-				MENUITEM "Italiano",				IDM_LANG_ITALIAN
-				MENUITEM "Polski",					IDM_LANG_POLISH
-				MENUITEM "Português (Brasil)",		IDM_LANG_PORTUGUESE_BRAZIL
-				MENUITEM "Русский",					IDM_LANG_RUSSIAN
-				MENUITEM "Slovenščina",				IDM_LANG_SLOVENIAN
-				MENUITEM "日本語",					IDM_LANG_JAPANESE
-				MENUITEM "한국어",					IDM_LANG_KOREAN
-				MENUITEM "中文(繁體)",				IDM_LANG_CHINESE_TRADITIONAL
-				MENUITEM "中文(简体)",				IDM_LANG_CHINESE_SIMPLIFIED
+				MENUITEM "Chinese (Simplified)",		IDM_LANG_CHINESE_SIMPLIFIED
 			END
 #endif
 		END
@@ -930,6 +942,7 @@ BEGIN
     "O",            CMD_RELOADOEM,              VIRTKEY, SHIFT, CONTROL, NOINVERT
     "p",            IDM_FILE_PRINT,             VIRTKEY, CONTROL, NOINVERT
     "P",            IDM_EDIT_PADWITHSPACES,     VIRTKEY, ALT, NOINVERT
+    "Q",            IDM_GLOBAL_SEARCH,          VIRTKEY, SHIFT, CONTROL, NOINVERT
     "P",            CMD_DEFAULTWINPOS,          VIRTKEY, SHIFT, CONTROL, NOINVERT
     "Q",            IDM_EDIT_ENCLOSESELECTION,  VIRTKEY, ALT, NOINVERT
     "Q",            IDM_EDIT_STREAMCOMMENT,     VIRTKEY, CONTROL, NOINVERT
@@ -1035,6 +1048,10 @@ BEGIN
     VK_SUBTRACT,    CMD_DECREASENUM,            VIRTKEY, CONTROL, ALT, NOINVERT
     VK_TAB,         CMD_TAB_COMPLETION,         VIRTKEY, NOINVERT
     VK_TAB,         CMD_CTRLTAB,                VIRTKEY, CONTROL, NOINVERT
+    VK_PRIOR,       IDM_TAB_PREV,                VIRTKEY, CONTROL, ALT, NOINVERT
+    VK_NEXT,        IDM_TAB_NEXT,                VIRTKEY, CONTROL, ALT, NOINVERT
+    "T",            IDM_TAB_REOPEN,              VIRTKEY, SHIFT, CONTROL, NOINVERT
+    VK_F4,          IDM_TAB_CLOSE,               VIRTKEY, SHIFT, CONTROL, NOINVERT
     VK_UP,          IDM_EDIT_MOVELINEUP,        VIRTKEY, ALT, NOINVERT
     "W",            IDM_EDIT_COMPRESSWS,        VIRTKEY, ALT, NOINVERT
     "W",            IDM_FILE_EXIT,              VIRTKEY, CONTROL, NOINVERT
@@ -1068,6 +1085,8 @@ END
 //
 // Dialog
 //
+
+
 
 IDD_ABOUT DIALOGEX 0, 0, 255, 144
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
@@ -1704,6 +1723,10 @@ BEGIN
 END
 
 
+
+
+
+
 /////////////////////////////////////////////////////////////////////////////
 //
 // DESIGNINFO
@@ -2140,7 +2163,8 @@ END
 //
 // Generated from the TEXTINCLUDE 3 resource.
 //
+#include "Personal/Resources/Personal.rc"
+
 #include "Notepad4.ver"
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
-

@@ -1,6 +1,12 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches-ignore:
+      - 'personal/**'
+  pull_request:
+    branches-ignore:
+      - 'personal/**'
 
 defaults:
   run:

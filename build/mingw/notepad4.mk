@@ -14,7 +14,7 @@ INCDIR = \
 
 LDFLAGS += -L"$(BINFOLDER)/obj"
 
-LDLIBS += -limm32
+LDLIBS += -limm32 -lwinhttp
 
 editlexers_src = $(wildcard $(editlexers_dir)/*.cpp)
 editlexers_obj = $(patsubst $(editlexers_dir)/%.cpp,$(OBJDIR)/%.obj,$(editlexers_src))
@@ -22,7 +22,7 @@ editlexers_obj = $(patsubst $(editlexers_dir)/%.cpp,$(OBJDIR)/%.obj,$(editlexers
 # c_src = $(wildcard $(SRCDIR)/*.c)
 # c_obj = $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.obj,$(c_src))
 
-cpp_src = $(wildcard $(SRCDIR)/*.cpp)
+cpp_src = $(wildcard $(SRCDIR)/*.cpp) $(wildcard $(SRCDIR)/Personal/*/*.cpp)
 cpp_obj = $(patsubst $(SRCDIR)/%.cpp,$(OBJDIR)/%.obj,$(cpp_src))
 
 rc_src = $(wildcard $(SRCDIR)/*.rc)
@@ -40,7 +40,8 @@ $(editlexers_obj): $(OBJDIR)/%.obj: $(editlexers_dir)/%.cpp
 # 	$(CC) -c $(CPPFLAGS) $(CFLAGS) $(INCDIR) $< -o $(OBJDIR)/$*.obj
 
 $(cpp_obj): $(OBJDIR)/%.obj: $(SRCDIR)/%.cpp
-	$(CXX) -c $(CPPFLAGS) $(CXXFLAGS) $(INCDIR) $< -o $(OBJDIR)/$*.obj
+	@mkdir -p "$(dir $@)"
+	$(CXX) -c $(CPPFLAGS) $(CXXFLAGS) $(INCDIR) $< -o $@
 
 $(rc_obj): $(OBJDIR)/%.res: $(SRCDIR)/%.rc
 	$(RC) -c 65001 $(CPPFLAGS) $(RCFLAGS) $< $(OBJDIR)/$*.res

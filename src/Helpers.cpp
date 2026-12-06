@@ -30,6 +30,7 @@
 #include <commdlg.h>
 #include <uxtheme.h>
 #include <vssym32.h>
+#include <algorithm>
 #include <cstdio>
 #include "config.h"
 #include "Helpers.h"
@@ -827,38 +828,23 @@ void SetWindowLayoutRTL(HWND hwnd, bool bRTL) noexcept {
 // CenterDlgInParentEx()
 //
 void CenterDlgInParentEx(HWND hDlg, HWND hParent) noexcept {
-	RECT rcDlg;
-	RECT rcParent;
-
-	GetWindowRect(hDlg, &rcDlg);
-	GetWindowRect(hParent, &rcParent);
-
-	HMONITOR hMonitor = MonitorFromRect(&rcParent, MONITOR_DEFAULTTONEAREST);
-	MONITORINFO mi;
-	mi.cbSize = sizeof(mi);
-	GetMonitorInfo(hMonitor, &mi);
-
-	const int xMin = mi.rcWork.left;
-	const int yMin = mi.rcWork.top;
-
-	const int xMax = (mi.rcWork.right) - (rcDlg.right - rcDlg.left);
-	const int yMax = (mi.rcWork.bottom) - (rcDlg.bottom - rcDlg.top);
-
-	int x;
-	if ((rcParent.right - rcParent.left) - (rcDlg.right - rcDlg.left) > 20) {
-		x = rcParent.left + (((rcParent.right - rcParent.left) - (rcDlg.right - rcDlg.left)) / 2);
-	} else {
-		x = rcParent.left + 70;
+	RECT dialog{}, parent{};
+	if (!hParent || hParent == GetDesktopWindow()) {
+		hParent = GetWindow(hDlg, GW_OWNER);
+		if (!hParent || hParent == GetDesktopWindow()) hParent = GetForegroundWindow();
 	}
-
-	int y;
-	if ((rcParent.bottom - rcParent.top) - (rcDlg.bottom - rcDlg.top) > 20) {
-		y = rcParent.top + (((rcParent.bottom - rcParent.top) - (rcDlg.bottom - rcDlg.top)) / 2);
-	} else {
-		y = rcParent.top + 60;
+	if (!hParent || hParent == hDlg || !GetWindowRect(hParent, &parent) || !GetWindowRect(hDlg, &dialog)) return;
+	const LONG width = dialog.right - dialog.left;
+	const LONG height = dialog.bottom - dialog.top;
+	LONG x = parent.left + (parent.right - parent.left - width) / 2;
+	LONG y = parent.top + (parent.bottom - parent.top - height) / 2;
+	MONITORINFO monitor{sizeof(monitor)};
+	if (GetMonitorInfoW(MonitorFromWindow(hParent, MONITOR_DEFAULTTONEAREST), &monitor)) {
+		const RECT &work = monitor.rcWork;
+		x = clamp(x, work.left, std::max(work.left, work.right - width));
+		y = clamp(y, work.top, std::max(work.top, work.bottom - height));
 	}
-
-	SetWindowPos(hDlg, nullptr, clamp(x, xMin, xMax), clamp(y, yMin, yMax), 0, 0, SWP_NOZORDER | SWP_NOSIZE);
+	SetWindowPos(hDlg, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void SetToRightBottomEx(HWND hDlg, HWND hParent) noexcept {
@@ -1180,6 +1166,25 @@ static LRESULT CALLBACK ResizeDlg_Proc(HWND hwnd, UINT umsg, WPARAM wParam, LPAR
 	}
 
 	return DefSubclassProc(hwnd, umsg, wParam, lParam);
+}
+
+int GetSingleLineEditHeight(HWND edit) noexcept {
+	RECT window{}, client{}, text{};
+	GetWindowRect(edit, &window);
+	GetClientRect(edit, &client);
+	SendMessageW(edit, EM_GETRECT, 0, reinterpret_cast<LPARAM>(&text));
+	const int height = window.bottom - window.top;
+	const HDC dc = GetDC(edit);
+	if (!dc) return height;
+	const auto font = reinterpret_cast<HFONT>(SendMessageW(edit, WM_GETFONT, 0, 0));
+	const HGDIOBJ previous = font ? SelectObject(dc, font) : nullptr;
+	TEXTMETRICW metrics{};
+	const BOOL measured = GetTextMetricsW(dc, &metrics);
+	if (previous) SelectObject(dc, previous);
+	ReleaseDC(edit, dc);
+	// Single-line EDIT paints at its own fixed top inset. Match it at the bottom.
+	const int padding = 2 * max(1L, text.top - client.top);
+	return measured ? metrics.tmHeight + padding + height - (client.bottom - client.top) : height;
 }
 
 void ResizeDlg_InitEx(HWND hwnd, int *cxFrame, int *cyFrame, const DWORD *controlDefinition, DWORD controlCount) noexcept {
@@ -2736,15 +2741,21 @@ DLGTEMPLATE *LoadThemedDialogTemplate(LPCWSTR lpDialogTemplateID, HINSTANCE hIns
 
 INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCWSTR lpTemplate, HWND hWndParent, DLGPROC lpDialogFunc, LPARAM dwInitParam) noexcept {
 	DLGTEMPLATE *pDlgTemplate = LoadThemedDialogTemplate(lpTemplate, hInstance);
-	const INT_PTR ret = DialogBoxIndirectParam(hInstance, pDlgTemplate, hWndParent, lpDialogFunc, dwInitParam);
+	const HWND parent = Dialog_CommandParent(hWndParent);
+	DialogHook_Start(parent == hWndParent ? DialogRefData_ThemeOnly : DialogRefData_CenterParent);
+	const INT_PTR ret = DialogBoxIndirectParam(hInstance, pDlgTemplate, parent, lpDialogFunc, dwInitParam);
+	DialogHook_Stop();
 	NP2HeapFree(pDlgTemplate);
 	return ret;
 }
 
 HWND CreateThemedDialogParam(HINSTANCE hInstance, LPCWSTR lpTemplate, HWND hWndParent, DLGPROC lpDialogFunc, LPARAM dwInitParam) noexcept {
 	DLGTEMPLATE *pDlgTemplate = LoadThemedDialogTemplate(lpTemplate, hInstance);
+	DialogHook_Start(DialogRefData_ThemeOnly);
 	HWND hwnd = CreateDialogIndirectParam(hInstance, pDlgTemplate, hWndParent, lpDialogFunc, dwInitParam);
+	DialogHook_Stop();
 	NP2HeapFree(pDlgTemplate);
+	if (hwnd) CenterDlgInParentEx(hwnd, hWndParent);
 	return hwnd;
 }
 

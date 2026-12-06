@@ -1069,3 +1069,6 @@
 #define _APS_NEXT_SYMED_VALUE			0
 #endif
 #endif
+
+
+#include "Personal/Resources/Personal_res.h"

@@ -37,11 +37,14 @@
 #include "Notepad4.h"
 #include "Edit.h"
 #include "Styles.h"
+#include "Personal/Theme/PersonalThemes.h"
+#include "Personal/Syntax/SyntaxConfig.h"
 #include "Dialogs.h"
 #include "resource.h"
 
 extern EDITLEXER lexGlobal;
 extern EDITLEXER lexTextFile;
+extern EDITLEXER lexTxtSyntax;
 extern EDITLEXER lex2ndTextFile;
 
 extern EDITLEXER lexCPP;
@@ -257,6 +260,7 @@ static PEDITLEXER pLexArray[] = {
 	&lexTcl,
 	&lexTexinfo,
 	&lexTOML,
+	&lexTxtSyntax,
 	&lexTypeScript,
 	&lexTypst,
 
@@ -302,7 +306,6 @@ static WCHAR systemTextFontName[LF_FACESIZE];
 static WCHAR defaultCodeFontName[LF_FACESIZE];
 WCHAR defaultTextFontName[LF_FACESIZE];
 
-WCHAR darkStyleThemeFilePath[MAX_PATH];
 static WCHAR favoriteSchemesConfig[MAX_FAVORITE_SCHEMES_CONFIG_SIZE];
 
 // Currently used lexer
@@ -654,71 +657,8 @@ static inline bool IsStyleLoaded(LPCEDITLEXER pLex) noexcept {
 	return pLex->iStyleTheme == np2StyleTheme && pLex->szStyleBuf != nullptr;
 }
 
-static inline LPCWSTR GetStyleThemeFilePath() noexcept {
-	return (np2StyleTheme == StyleTheme_Dark) ? darkStyleThemeFilePath : szIniFile;
-}
-
-static inline void FindDarkThemeFile(LPWSTR lpszIniFile) noexcept {
-	// relative to program ini file
-	lstrcpy(lpszIniFile, szIniFile);
-	lstrcpy(PathFindFileName(lpszIniFile), L"Notepad4 DarkTheme.ini");
-}
-
-void Style_LoadTabSettings(LPCEDITLEXER pLex) noexcept {
-	LPCWSTR lpSection = pLex->pszName;
-	const UINT lexerAttr = pLex->lexerAttr;
-	int iValue = IniGetInt(lpSection, L"TabWidth", pLex->defaultTabWidth);
-	tabSettings.schemeTabWidth = clamp(iValue, TAB_WIDTH_MIN, TAB_WIDTH_MAX);
-	iValue = IniGetInt(lpSection, L"IndentWidth", pLex->defaultIndentWidth);
-	tabSettings.schemeIndentWidth = clamp(iValue, INDENT_WIDTH_MIN, INDENT_WIDTH_MAX);
-	tabSettings.schemeTabsAsSpaces = IniGetInt(lpSection, L"TabsAsSpaces", LexerAttr_GetTabAsSpaces(lexerAttr));
-	tabSettings.schemeUseGlobalTabSettings = IniGetInt(lpSection, L"UseGlobalTabSettings", LexerAttr_GetGlobalTabSettings(lexerAttr));
-}
-
-void Style_SaveTabSettings(LPCEDITLEXER pLex) noexcept {
-	LPCWSTR lpSection = pLex->pszName;
-	const UINT lexerAttr = pLex->lexerAttr;
-	IniSetIntEx(lpSection, L"TabWidth", tabSettings.schemeTabWidth, pLex->defaultTabWidth);
-	IniSetIntEx(lpSection, L"IndentWidth", tabSettings.schemeIndentWidth, pLex->defaultIndentWidth);
-	IniSetBoolEx(lpSection, L"TabsAsSpaces", tabSettings.schemeTabsAsSpaces, LexerAttr_GetTabAsSpaces(lexerAttr));
-	IniSetBoolEx(lpSection, L"UseGlobalTabSettings", tabSettings.schemeUseGlobalTabSettings, LexerAttr_GetGlobalTabSettings(lexerAttr));
-}
-
-static inline void SaveLexTabSettings(IniSectionBuilder &section, LPCEDITLEXER pLex) noexcept {
-	const UINT lexerAttr = pLex->lexerAttr;
-	section.SetIntEx(L"TabWidth", tabSettings.schemeTabWidth, pLex->defaultTabWidth);
-	section.SetIntEx(L"IndentWidth", tabSettings.schemeIndentWidth, pLex->defaultIndentWidth);
-	section.SetBoolEx(L"TabsAsSpaces", tabSettings.schemeTabsAsSpaces, LexerAttr_GetTabAsSpaces(lexerAttr));
-	section.SetBoolEx(L"UseGlobalTabSettings", tabSettings.schemeUseGlobalTabSettings, LexerAttr_GetGlobalTabSettings(lexerAttr));
-}
-
-static void Style_LoadOneEx(PEDITLEXER pLex, IniSectionParser &section, WCHAR *pIniSectionBuf, int cchIniSection) noexcept {
-	pLex->iStyleTheme = static_cast<uint8_t>(np2StyleTheme);
-	LPCWSTR themePath = GetStyleThemeFilePath();
-	GetPrivateProfileSection(pLex->pszName, pIniSectionBuf, cchIniSection, themePath);
-
-	const UINT iStyleCount = pLex->iStyleCount;
-	LPWSTR szValue = pLex->szStyleBuf;
-	if (szValue == nullptr) {
-		szValue = static_cast<LPWSTR>(NP2HeapAlloc(EDITSTYLE_BufferSize(iStyleCount)));
-		pLex->szStyleBuf = szValue;
-	}
-	if (!section.Parse(pIniSectionBuf)) {
-		for (UINT i = 0; i < iStyleCount; szValue += MAX_EDITSTYLE_VALUE_SIZE, i++) {
-			lstrcpy(szValue, pLex->Styles[i].pszDefault);
-		}
-	} else {
-		pLex->bUseDefaultCodeStyle = section.GetBool(L"UseDefaultCodeStyle", pLex->bUseDefaultCodeStyle);
-		for (UINT i = 0; i < iStyleCount; szValue += MAX_EDITSTYLE_VALUE_SIZE, i++) {
-			LPCWSTR value = section.GetValueImpl(pLex->Styles[i].pszName, pLex->Styles[i].iNameLen);
-			if (value != nullptr) {
-				lstrcpyn(szValue, value, MAX_EDITSTYLE_VALUE_SIZE);
-			} else {
-				lstrcpy(szValue, pLex->Styles[i].pszDefault);
-			}
-		}
-	}
-}
+// Personal: theme style loading lives in src/Personal/Theme/ThemeStyles.inl.
+#include "Personal/Theme/ThemeStyles.inl"
 
 void Style_SetFavoriteSchemes() noexcept {
 	int favorite[MAX_FAVORITE_SCHEMES_COUNT];
@@ -819,7 +759,9 @@ void Style_Load() noexcept {
 	iDefaultLexerIndex = Style_GetMatchLexerIndex(iValue + NP2LEX_TEXTFILE);
 
 	iValue = section.GetInt(L"StyleTheme", StyleTheme_Default);
+	ThemePreset_RefreshSlots();
 	np2StyleTheme = clamp<int>(iValue, StyleTheme_Default, StyleTheme_Max);
+	if (!ThemePreset_Exists(np2StyleTheme)) np2StyleTheme = StyleTheme_Default;
 
 	// auto select
 	bAutoSelect = section.GetBool(L"AutoSelect", true);
@@ -838,9 +780,7 @@ void Style_Load() noexcept {
 		}
 	}
 
-	if (np2StyleTheme == StyleTheme_Dark && StrIsEmpty(darkStyleThemeFilePath)) {
-		FindDarkThemeFile(darkStyleThemeFilePath);
-	}
+	(void)Style_GetThemeFilePath();
 
 	Style_LoadOneEx(&lexGlobal, section, pIniSectionBuf, cchIniSection);
 	Style_LoadOneEx(pLexArray[iDefaultLexerIndex], section, pIniSectionBuf, cchIniSection);
@@ -851,12 +791,42 @@ void Style_Load() noexcept {
 	section.Free();
 }
 
-static void Style_LoadOne(PEDITLEXER pLex) noexcept {
-	IniSectionParser section;
-	constexpr DWORD cchIniSection = MAX_INI_SECTION_SIZE_STYLES;
-	WCHAR * const pIniSectionBuf = section.Init(128, cchIniSection);
-	Style_LoadOneEx(pLex, section, pIniSectionBuf, cchIniSection);
-	section.Free();
+
+// Personal: theme editor palette helpers live in src/Personal/Theme/ThemePalette.inl.
+#include "Personal/Theme/ThemePalette.inl"
+
+bool Style_CopyLegacyTheme(int preset, LPCWSTR target) noexcept {
+	const LPCWSTR source = ThemePreset_GetPath(preset, false);
+	if (PathEqual(source, ThemePreset_GetPath(preset, true))) return true;
+	constexpr int capacity = MAX_INI_SECTION_SIZE_STYLES;
+	LPWSTR buffer = static_cast<LPWSTR>(NP2HeapAlloc(capacity * sizeof(WCHAR)));
+	auto copy = [&](LPCWSTR name) noexcept {
+		const DWORD used = GetPrivateProfileSectionW(name, buffer, capacity, source);
+		return used < capacity - 2 && (!used || WritePrivateProfileSectionW(name, buffer, target));
+	};
+	bool ok = copy(L"Interface Colors") && copy(INI_SECTION_NAME_CUSTOM_COLORS);
+	for (UINT i = 0; ok && i < ALL_LEXER_COUNT; ++i) ok = copy(pLexArray[i]->pszName);
+	NP2HeapFree(buffer);
+	return ok;
+}
+
+bool Style_InitThemeFile() noexcept {
+	if (!StyleTheme_IsCustom(np2StyleTheme) || !ThemePreset_Exists(np2StyleTheme)) return false;
+	const LPCWSTR path = Style_GetThemeFilePath();
+	if (!CreateIniFile(path) || !Chrome_InitPaletteFile(path)) return false;
+	constexpr PEDITLEXER editableSchemes[] = {&lexGlobal, &lexTxtSyntax};
+	for (PEDITLEXER lexer : editableSchemes) {
+		if (!IsStyleLoaded(lexer)) Style_LoadOne(lexer);
+		for (UINT i = 0; i < lexer->iStyleCount; ++i) {
+			const LPCWSTR key = lexer->Styles[i].pszName;
+			WCHAR value[2]{};
+			GetPrivateProfileStringW(lexer->pszName, key, L"\x01", value, COUNTOF(value), path);
+			const LPCWSTR style = lexer->GetStyleValue(i);
+			if (*value == L'\x01' && StrNotEmpty(style)
+				&& !WritePrivateProfileStringW(lexer->pszName, key, style, path)) return false;
+		}
+	}
+	return true;
 }
 
 void Style_LoadAll(StyleLoadFlag loadFlag) noexcept {
@@ -867,7 +837,7 @@ void Style_LoadAll(StyleLoadFlag loadFlag) noexcept {
 	// Custom colors
 	if (FlagSet(loadFlag, StyleLoadFlag_Reload) || !bCustomColorLoaded) {
 		bCustomColorLoaded = true;
-		LPCWSTR themePath = GetStyleThemeFilePath();
+		LPCWSTR themePath = Style_GetThemeFilePath();
 		memcpy(customColor, defaultCustomColor, MAX_CUSTOM_COLOR_COUNT * sizeof(COLORREF));
 
 		GetPrivateProfileSection(INI_SECTION_NAME_CUSTOM_COLORS, pIniSectionBuf, cchIniSection, themePath);
@@ -941,7 +911,7 @@ void Style_Save() noexcept {
 	}
 
 	// save changes to each theme
-	LPCWSTR themePath = GetStyleThemeFilePath();
+	LPCWSTR themePath = Style_GetThemeFilePath();
 	if (np2StyleTheme != StyleTheme_Default) {
 		if (!CreateIniFile(themePath)) {
 			NP2HeapFree(pIniSectionBuf);
@@ -976,7 +946,7 @@ void Style_Save() noexcept {
 
 			memset(pIniSectionBuf, 0, 2*sizeof(WCHAR));
 			section.next = pIniSectionBuf;
-			section.SetBoolEx(L"UseDefaultCodeStyle", pLex->bUseDefaultCodeStyle, pLex->rid != NP2LEX_TEXTFILE);
+			section.SetBoolEx(L"UseDefaultCodeStyle", pLex->bUseDefaultCodeStyle, pLex != &lexTextFile && pLex != &lexTxtSyntax);
 			const UINT iStyleCount = pLex->iStyleCount;
 			LPCWSTR szValue = pLex->szStyleBuf;
 			for (UINT i = 0; i < iStyleCount; i++, szValue += MAX_EDITSTYLE_VALUE_SIZE) {
@@ -1179,18 +1149,19 @@ void Style_OnStyleThemeChanged(int theme) noexcept {
 	if (theme == np2StyleTheme) {
 		return;
 	}
-	if (theme != StyleTheme_Default) {
-		if (StrIsEmpty(darkStyleThemeFilePath)) {
-			FindDarkThemeFile(darkStyleThemeFilePath);
-		}
+	if (theme < StyleTheme_Default || theme > StyleTheme_Max || !ThemePreset_Exists(theme)) {
+		return;
 	}
 
-	if (fStylesModified) {
-		SaveSettingsNow(true, true);
-	}
+	Style_SavePendingThemeStyles();
 	np2StyleTheme = theme;
+	(void)Style_GetThemeFilePath();
 	bCustomColorLoaded = false;
 	Style_SetLexer(pLexCurrent, false);
+}
+
+void Style_SavePendingThemeStyles() noexcept {
+	if (fStylesModified) SaveSettingsNow(true, true);
 }
 
 void Style_UpdateCaret() noexcept {
@@ -1279,6 +1250,35 @@ static inline void Style_SetDefaultStyle(int index) noexcept {
 	Style_SetStyles(lexGlobal.Styles[index].iStyle, lexGlobal.GetStyleValue(index));
 }
 
+// Personal: syntax scheme integration lives in src/Personal/Syntax/StyleSyntax.inl.
+#include "Personal/Syntax/StyleSyntax.inl"
+
+static bool Style_ApplySyntaxRules(PEDITLEXER lexer) {
+	if (lexer != &lexTextFile && lexer != &lexTxtSyntax) return false;
+	SyntaxScheme scheme;
+	const auto id = currentSyntaxScheme.empty() ? (lexer == &lexTxtSyntax ? L"txt-syntax" : L"plain-text") : currentSyntaxScheme.c_str();
+	const bool available = Syntax_LoadScheme(id, scheme);
+	const bool enabled = available && (!scheme.rules.empty() || !currentSyntaxScheme.empty()) && !scheme.baseLanguage;
+	const int target = enabled ? SCLEX_TXTSYNTAX : lexer->iLexer;
+	if (SciCall(SCI_GETLEXER, 0, 0) != target) SciCall_SetLexer(target);
+	if (target != SCLEX_TXTSYNTAX) return false;
+	SciCall_SetProperty("txtsyntax.user.plain", enabled && !scheme.inheritTxt ? "1" : "0");
+	const auto rules = enabled ? Syntax_EncodeLexerRules(scheme) : std::string{};
+	SciCall_SetProperty("txtsyntax.user.rules", rules.c_str());
+	if (!enabled) return false;
+	if (!currentSyntaxScheme.empty()) activeSyntaxName = scheme.name;
+	if (!IsStyleLoaded(&lexTxtSyntax)) Style_LoadOne(&lexTxtSyntax);
+	for (size_t i = 0; i < scheme.rules.size(); ++i) {
+		const auto &rule = scheme.rules[i];
+		const int destination = SCE_TXT_CUSTOM_START + static_cast<int>(i);
+		WCHAR value[MAX_EDITSTYLE_VALUE_SIZE]{};
+		Style_SetStyles(destination, Style_ReadSyntaxOverride(&lexTxtSyntax, rule.role, value, COUNTOF(value)));
+		if (rule.foreground != CLR_INVALID) SciCall_StyleSetFore(destination, rule.foreground);
+		if (rule.bold) SciCall_StyleSetWeight(destination, SC_WEIGHT_BOLD);
+	}
+	return enabled;
+}
+
 static void Style_SetAllStyle(PEDITLEXER pLex, UINT offset) noexcept {
 	if (!IsStyleLoaded(pLex)) {
 		Style_LoadOne(pLex);
@@ -1286,10 +1286,10 @@ static void Style_SetAllStyle(PEDITLEXER pLex, UINT offset) noexcept {
 
 	const UINT high = offset << 8;
 	const UINT iStyleCount = pLex->iStyleCount;
-	LPCWSTR szValue = pLex->szStyleBuf;
 	// first style is the default style.
 	for (UINT i = 1; i < iStyleCount; i++) {
-		szValue += MAX_EDITSTYLE_VALUE_SIZE;
+		WCHAR value[MAX_EDITSTYLE_VALUE_SIZE]{};
+		LPCWSTR szValue = Style_ReadSyntaxOverride(pLex, i, value, COUNTOF(value));
 		const UINT iStyle = pLex->Styles[i].iStyle;
 		const int first = (iStyle & 0xff) + offset;
 		Style_SetStyles(first, szValue);
@@ -1424,6 +1424,13 @@ void Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept {
 
 	// Lexer
 	const int rid = pLexNew->rid;
+
+	activeSyntaxName.clear();
+	syntaxCurrentPalette = {};
+	if (!currentSyntaxScheme.empty()) {
+		Syntax_LoadScheme(currentSyntaxScheme, syntaxCurrentPalette);
+	}
+	if (syntaxCurrentPalette.baseLanguage == rid) activeSyntaxName = syntaxCurrentPalette.name;
 
 	if (bLexerChanged) {
 		if ((fvCurFile.mask & FV_MaskHasFileTabSettings) != FV_MaskHasFileTabSettings) {
@@ -1586,7 +1593,8 @@ void Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept {
 		SciCall_StyleSetBack(STYLE_DEFAULT, rgb);
 	}
 	// lexer default (base style), i.e.: EDITSTYLE_DEFAULT
-	Style_SetStyles(STYLE_DEFAULT, pLexNew->GetStyleValue(0));
+	WCHAR syntaxDefault[MAX_EDITSTYLE_VALUE_SIZE]{};
+	Style_SetStyles(STYLE_DEFAULT, Style_ReadSyntaxOverride(pLexNew, 0, syntaxDefault, COUNTOF(syntaxDefault)));
 	// set all styles to have the same attributes as STYLE_DEFAULT.
 	SciCall_StyleClearAll();
 	//! end STYLE_DEFAULT
@@ -1691,12 +1699,12 @@ void Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept {
 		if (Style_StrGetForeColor(szValue, &rgb)) {
 			foreColor = rgb;
 		} else {
-			foreColor = (np2StyleTheme == StyleTheme_Dark) ? FoldingMarkerLineColorDark : FoldingMarkerLineColorDefault;
+			foreColor = StyleTheme_IsDark(np2StyleTheme) ? FoldingMarkerLineColorDark : FoldingMarkerLineColorDefault;
 		}
 		if (Style_StrGetBackColor(szValue, &rgb)) {
 			fillColor = rgb;
 		} else {
-			fillColor = (np2StyleTheme == StyleTheme_Dark) ? FoldingMarkerFillColorDark : FoldingMarkerFillColorDefault;
+			fillColor = StyleTheme_IsDark(np2StyleTheme) ? FoldingMarkerFillColorDark : FoldingMarkerFillColorDefault;
 		}
 
 		szValue = lexGlobal.GetStyleValue(GlobalStyleIndex_CodeFolding);
@@ -1838,12 +1846,17 @@ void Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept {
 			break;
 		}
 	} else {
-		szValue = pLexNew->GetStyleValue(ANSIArtStyleIndex_LineNumber);
+		WCHAR value[MAX_EDITSTYLE_VALUE_SIZE]{};
+		szValue = Style_ReadSyntaxOverride(pLexNew, ANSIArtStyleIndex_LineNumber, value, COUNTOF(value));
 		Style_SetStyles(STYLE_LINENUMBER, szValue);
-		szValue = pLexNew->GetStyleValue(ANSIArtStyleIndex_FoldDispalyText);
+		szValue = Style_ReadSyntaxOverride(pLexNew, ANSIArtStyleIndex_FoldDispalyText, value, COUNTOF(value));
 		Style_SetStyles(STYLE_FOLDDISPLAYTEXT, szValue);
 	}
 
+	if (Style_ApplySyntaxRules(pLexNew)) {
+		SciCall_ClearDocumentStyle();
+		SciCall_StartStyling(0);
+	}
 	// update style font, color, etc. don't need colorizing (analyzing whole document) again,
 	// thus we not call SciCall_ClearDocumentStyle() in previous block.
 	if (bLexerChanged) {
@@ -2405,6 +2418,10 @@ PEDITLEXER Style_AutoDetect(BOOL bDotFile) noexcept {
 // Style_GetCurrentLexerName()
 //
 LPCWSTR Style_GetCurrentLexerName(LPWSTR lpszName, int cchName) noexcept {
+	if (!activeSyntaxName.empty()) {
+		lstrcpynW(lpszName, activeSyntaxName.c_str(), cchName);
+		return lpszName;
+	}
 	if (np2LexLangIndex == 0) {
 #if NP2_ENABLE_LOCALIZE_LEXER_NAME
 		if (GetString(pLexCurrent->rid, lpszName, cchName)) {
@@ -2590,6 +2607,8 @@ PEDITLEXER Style_MatchLexer(LPCWSTR lpszMatch, bool bCheckNames) noexcept {
 	return nullptr;
 }
 
+
+
 //=============================================================================
 // find lexer from file name
 // Style_SetLexerFromFile()
@@ -2689,6 +2708,14 @@ static PEDITLEXER Style_GetLexerFromFile(LPCWSTR lpszFile, bool bCGIGuess, LPCWS
 }
 
 bool Style_SetLexerFromFile(LPCWSTR lpszFile) noexcept {
+	Style_SyntaxRestoreScheme({});
+	if (bAutoSelect && StrNotEmpty(lpszFile)) {
+		const auto syntax = Syntax_SchemeForExtension(lpszFile);
+		if (!syntax.empty()) {
+			Style_SyntaxSetScheme(syntax);
+			return true;
+		}
+	}
 	BOOL bDotFile = FALSE;
 	LPCWSTR lpszExt = nullptr;
 	PEDITLEXER pLexNew = nullptr;
@@ -2833,6 +2860,7 @@ bool Style_CanOpenFile(LPCWSTR lpszFile) noexcept {
 }
 
 void Style_SetLexerByLangIndex(int lang) noexcept {
+	Style_SyntaxRestoreScheme({});
 	const int langIndex = np2LexLangIndex;
 	PEDITLEXER pLex = nullptr;
 	np2LexLangIndex = lang;
@@ -3556,7 +3584,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultSt
 
 	// Init cf
 	cf.lStructSize = sizeof(CHOOSEFONT);
-	cf.hwndOwner = hwnd;
+	cf.hwndOwner = Dialog_CommandParent(hwnd);
 	cf.lpLogFont = &lf;
 	cf.Flags = CF_INITTOLOGFONTSTRUCT /*| CF_NOSCRIPTSEL*/ | CF_SCREENFONTS | CF_EFFECTS;
 
@@ -3564,7 +3592,9 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultSt
 		cf.Flags |= CF_FIXEDPITCHONLY;
 	}
 
+	DialogHook_Start(DialogRefData_CenterParent);
 	const BOOL result = ChooseFont(&cf);
+	DialogHook_Stop();
 	if (!result || StrIsEmpty(lf.lfFaceName)) {
 		return false;
 	}
@@ -3638,6 +3668,15 @@ void Style_SetDefaultFont(HWND hwnd, bool bCode) noexcept {
 	}
 }
 
+static UINT_PTR CALLBACK Style_ColorPickerHook(HWND dialog, UINT message, WPARAM, LPARAM lParam) noexcept {
+	if (message == WM_INITDIALOG) {
+		const auto *picker = reinterpret_cast<const CHOOSECOLORW *>(lParam);
+		CenterDlgInParentEx(dialog, picker->hwndOwner);
+		DarkMode_ApplyDialogTheme(dialog);
+	}
+	return 0;
+}
+
 static COLORREF Style_ChooseColor(HWND hwnd, COLORREF color) noexcept {
 	CHOOSECOLOR cc;
 	memset(&cc, 0, sizeof(CHOOSECOLOR));
@@ -3645,7 +3684,8 @@ static COLORREF Style_ChooseColor(HWND hwnd, COLORREF color) noexcept {
 	cc.hwndOwner = hwnd;
 	cc.rgbResult = color;
 	cc.lpCustColors = customColor;
-	cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_SOLIDCOLOR;
+	cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_SOLIDCOLOR | CC_ENABLEHOOK;
+	cc.lpfnHook = Style_ColorPickerHook;
 	const BOOL result = ChooseColor(&cc);
 	return result ? cc.rgbResult : color;
 }
@@ -4192,7 +4232,7 @@ static HTREEITEM Style_AddAllLexerToTreeView(HWND hwndTV, bool withStyles, bool 
 static void Style_ResetStyle(LPCEDITLEXER pLex, const EDITSTYLE *pStyle, LPWSTR szValue) noexcept {
 	if (np2StyleTheme != StyleTheme_Default) {
 		// reload style from external file
-		LPCWSTR themePath = GetStyleThemeFilePath();
+		LPCWSTR themePath = Style_GetThemeFilePath();
 		WCHAR wch[MAX_EDITSTYLE_VALUE_SIZE] = L"";
 		// use "NULL" to distinguish between empty style value like: Keyword=
 		GetPrivateProfileString(pLex->pszName, pStyle->pszName, L"NULL", wch, COUNTOF(wch), themePath);
@@ -4249,7 +4289,7 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 		ResizeDlg_InitY2(hwnd, &positionRecord.cxStyleCustomizeDlg, &positionRecord.cyStyleCustomizeDlg, controlDefinition, COUNTOF(controlDefinition) - 1, 50);
 
 		WCHAR szTitle[1024];
-		const UINT idsTitle = (np2StyleTheme == StyleTheme_Dark) ? IDS_CONFIG_THEME_TITLE_DARK : IDS_CONFIG_THEME_TITLE_DEFAULT;
+		const UINT idsTitle = StyleTheme_IsDark(np2StyleTheme) ? IDS_CONFIG_THEME_TITLE_DARK : IDS_CONFIG_THEME_TITLE_DEFAULT;
 		GetString(idsTitle, szTitle, COUNTOF(szTitle));
 		SetWindowText(hwnd, szTitle);
 
@@ -4778,7 +4818,7 @@ void Style_ConfigDlg(HWND hwnd) noexcept {
 				|| memcmp(backupCurrent, pLexCurrent->szStyleBuf, EDITSTYLE_BufferSize(pLexCurrent->iStyleCount)) != 0;
 		}
 		if ((fStylesModified & STYLESMODIFIED_WARN_MASK) && !fWarnedNoIniFile) {
-			LPCWSTR themePath = GetStyleThemeFilePath();
+			LPCWSTR themePath = Style_GetThemeFilePath();
 			if (StrIsEmpty(themePath)) {
 				MsgBoxWarn(MB_OK, IDS_SETTINGSNOTSAVED);
 				fWarnedNoIniFile = true;

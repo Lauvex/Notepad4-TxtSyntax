@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    All personal (fork) sources live under src\Personal. Keeping the file list
+    here lets new personal files be added without editing the upstream project
+    file, which keeps future upstream merges small.
+  -->
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)..\src\Personal\**\*.cpp" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)..\src\Personal\**\*.h" />
+  </ItemGroup>
+
+  <!--
+    Ship factory configuration next to the executable as *-default, matching
+    the zip layout. This keeps "Reset all settings" usable in a local build.
+  -->
+  <ItemGroup>
+    <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 DarkTheme.ini" />
+    <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 Solarized Light.ini" />
+    <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 Tango Warm Dark.ini" />
+    <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 Gruvbox Dark.ini" />
+    <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 Gruvbox Light.ini" />
+  </ItemGroup>
+
+  <Target Name="CopyPersonalThemes" AfterTargets="Build">
+    <Copy SourceFiles="@(PersonalTheme)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyPersonalDefaultConfig" AfterTargets="Build">
+    <ItemGroup>
+      <PersonalDefaultConfig Include="$(MSBuildThisFileDirectory)..\doc\*.ini" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PersonalDefaultConfig)"
+          DestinationFiles="@(PersonalDefaultConfig->'$(OutDir)%(Filename)%(Extension)-default')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

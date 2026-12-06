@@ -2923,6 +2923,35 @@ void LoadFlags() noexcept {
 void FindIniFile() noexcept {
 	LPCWSTR tchModule = szExeRealPath;
 	const size_t nameIndex = PathFindFileName(tchModule) - tchModule;
+	PWSTR documents = nullptr;
+	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, &documents))) {
+		WCHAR configDir[MAX_PATH]{};
+		const bool valid = PathCombineW(configDir, documents, L"Notepad4-TxtSyntax\\Config") != nullptr;
+		CoTaskMemFree(documents);
+		if (valid && (SHCreateDirectoryExW(nullptr, configDir, nullptr) == ERROR_SUCCESS || PathIsDirectoryW(configDir))) {
+			PathCombineW(szIniFile, configDir, L"matepath.ini");
+			if (!PathFileExistsW(szIniFile)) {
+				WCHAR source[MAX_PATH]{};
+				lstrcpynW(source, tchModule, MAX_PATH);
+				lstrcpyW(PathFindFileNameW(source), L"matepath.ini");
+				if (!PathFileExistsW(source)) {
+					PWSTR localAppData = nullptr;
+					if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &localAppData))) {
+						PathCombineW(source, localAppData, L"Notepad4\\matepath.ini");
+						CoTaskMemFree(localAppData);
+					}
+				}
+				if (PathFileExistsW(source)) CopyFileW(source, szIniFile, TRUE);
+				else {
+					lstrcpynW(source, tchModule, MAX_PATH);
+					lstrcpyW(PathFindFileNameW(source), L"matepath.ini-default");
+					CopyFileW(source, szIniFile, TRUE);
+				}
+			}
+			CreateIniFile(szIniFile);
+			return;
+		}
+	}
 	WCHAR appData[MAX_PATH];
 	LPWSTR lpszIniFile = szIniFile;
 	bool portable = true;

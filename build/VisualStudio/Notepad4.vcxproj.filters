@@ -34,6 +34,27 @@
     <Filter Include="Source Files\EditLexers">
       <UniqueIdentifier>{b1934aa4-ee5f-4fb6-a9f8-2b410b6611eb}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Personal">
+      <UniqueIdentifier>{1336d507-ae2e-53f8-b76a-2dc9d19526b7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Personal\Search">
+      <UniqueIdentifier>{ccee331b-a2f3-5495-8b6d-6eede3f8caf4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Personal\Settings">
+      <UniqueIdentifier>{32042e69-1926-5795-b99b-89c76ec7fcd4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Personal\Storage">
+      <UniqueIdentifier>{c5e8d485-9c5e-5fa4-973e-87ff8e00062b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Personal\Syntax">
+      <UniqueIdentifier>{5134c9f4-28dd-5679-9a79-c6b445f4b4a1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Personal\Tabs">
+      <UniqueIdentifier>{ab08fa2f-d592-5ee3-80a9-69d655f5573e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Personal\Theme">
+      <UniqueIdentifier>{98fd06e8-a140-500f-a960-701371373e07}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\scintilla\lexers\LexAPDL.cxx">
@@ -243,6 +264,9 @@
     <ClCompile Include="..\..\scintilla\lexers\LexTOML.cxx">
       <Filter>Scintilla\lexers</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\scintilla\lexers\LexTxtSyntax.cxx">
+      <Filter>Scintilla\lexers</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\scintilla\lexers\LexTypst.cxx">
       <Filter>Scintilla\lexers</Filter>
     </ClCompile>
@@ -431,6 +455,39 @@
     </ClCompile>
     <ClCompile Include="..\..\src\Helpers.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Search\GlobalSearch.cpp">
+      <Filter>Personal\Search</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Settings\MenuLayout.cpp">
+      <Filter>Personal\Settings</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Settings\SettingsDialog.cpp">
+      <Filter>Personal\Settings</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Storage\PersonalStorage.cpp">
+      <Filter>Personal\Storage</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Syntax\SyntaxConfig.cpp">
+      <Filter>Personal\Syntax</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Tabs\TabEditorHost.cpp">
+      <Filter>Personal\Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Tabs\TabNoticeBar.cpp">
+      <Filter>Personal\Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Tabs\TabOpenRouter.cpp">
+      <Filter>Personal\Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Tabs\TabStrip.cpp">
+      <Filter>Personal\Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Theme\PersonalThemes.cpp">
+      <Filter>Personal\Theme</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\Personal\Theme\ThemeEditor.cpp">
+      <Filter>Personal\Theme</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\Notepad4.cpp">
       <Filter>Source Files</Filter>
@@ -649,6 +706,9 @@
       <Filter>Source Files\EditLexers</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\EditLexers\stlTOML.cpp">
+      <Filter>Source Files\EditLexers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\EditLexers\stlTxtSyntax.cpp">
       <Filter>Source Files\EditLexers</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\EditLexers\stlTypeScript.cpp">
@@ -922,6 +982,42 @@
     </ClInclude>
     <ClInclude Include="..\..\src\Helpers.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Search\GlobalSearch.h">
+      <Filter>Personal\Search</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Settings\MenuLayout.h">
+      <Filter>Personal\Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Settings\SettingsDialog.h">
+      <Filter>Personal\Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Storage\PersonalStorage.h">
+      <Filter>Personal\Storage</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Syntax\SyntaxConfig.h">
+      <Filter>Personal\Syntax</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Tabs\TabEditorHost.h">
+      <Filter>Personal\Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Tabs\TabNoticeBar.h">
+      <Filter>Personal\Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Tabs\TabOpenRouter.h">
+      <Filter>Personal\Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Tabs\TabStrip.h">
+      <Filter>Personal\Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Tabs\TabWorkspace.h">
+      <Filter>Personal\Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Theme\PersonalThemes.h">
+      <Filter>Personal\Theme</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Personal\Theme\ThemeEditor.h">
+      <Filter>Personal\Theme</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\Notepad4.h">
       <Filter>Header Files</Filter>

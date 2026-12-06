@@ -1,0 +1,84 @@
+# Personal module map
+
+This directory is the fork's own implementation area. Upstream files should only
+contain small integration hooks marked with `// Personal:`.
+
+| Module | Responsibility |
+| --- | --- |
+| `Tabs/` | Tab workspace, strip layout/painting, owner-drawn UI, tooltip/notice bar, tab session controller, inter-process open routing. |
+| `Settings/` | Menu layout, all-settings window, personal guide dialog, keyboard shortcut overview, Personal.ini schema, window size memory, reset logic. |
+| `Theme/` | Theme presets, palette loading, theme editor, import/export, dialog chrome; `ThemeStyles.inl`/`ThemePalette.inl` hold personal default-style and palette-editor logic included by `Styles.cpp`. |
+| `Search/` | Global search window, result collection, options and persistence. |
+| `Storage/` | Local/WebDAV backup, restore archive, credentials, config manager. |
+| `Syntax/` | Legacy syntax override/binding compatibility; `StyleSyntax.inl` holds personal syntax-scheme integration included by `Styles.cpp`. |
+| `Resources/` | Personal dialogs, strings, resource IDs; included by the official rc files. |
+| `PersonalCommands.inl` | Thin command entry included by `MsgCommand`. |
+
+## Integration hooks in upstream files
+
+- `src/Notepad4.cpp` includes the personal modules and `TabSession.inl` /
+  `PersonalCommands.inl`; remaining code is file/message/state integration.
+- `src/Notepad4.rc` and `locale/zh-Hans/Notepad4.rc` include the personal
+  resource scripts.
+- `src/resource.h` includes `Personal/Resources/Personal_res.h`.
+- `src/Styles.cpp` only includes the three Personal theme/syntax `.inl` modules
+  and keeps small font/color-picker hooks; the theme and palette logic lives in
+  `src/Personal/Theme/` and `src/Personal/Syntax/`.
+- `src/Dialogs.cpp` only keeps the personal help-link hook and the message-box
+  parent helper; the keyboard-shortcut overview lives in
+  `src/Personal/Settings/KeyboardShortcuts.cpp`.
+- `src/Notepad4.cpp` is the largest remaining integration (~1086 changed
+  lines): menu/chrome, tab routing and settings wiring. The line count is a
+  health warning, not a rewrite target: keep personal blocks identifiable and
+  move code only when the boundary improves. New personal logic belongs in
+  `src/Personal/`.
+- `build/Personal.props` owns personal source globs, theme copies and default
+  config copies; `Notepad4.vcxproj` only imports it.
+
+## Data layout
+
+All personal runtime data defaults to the current user's Documents folder. The
+application creates the folders on first use; `Config` is the only writable
+configuration location and `Backups\Settings` is the local backup archive.
+
+```text
+Documents\Notepad4-TxtSyntax\
+  Config\                    Notepad4.ini, Personal.ini, matepath.ini, theme INI files
+  Backups\Settings\          *.n4cfg backups and Cloud.receipt
+  Exports\                   manually exported *.n4cfg files
+  Recovery\                  temporary restore and WebDAV sync files
+```
+
+`tree.txt` in the user's reference folder is documentation only and is not
+created by the application.
+
+## Rules
+
+- New personal source files live under this directory and are picked up by
+  `build/Personal.props`.
+- Do not add per-file entries to the upstream Visual Studio project.
+- Put user-visible strings and dialog templates in `Resources/`, not in the
+  upstream rc files.
+- Keep `Config/Personal.ini` as the single personal settings file; official
+  `Notepad4.ini` must not contain personal keys.
+
+## Personal.ini keys
+
+The schema lives in `Settings/PersonalSettings.cpp`; defaults are applied by
+`PersonalSettings_Reset`.
+
+| Key | Type | Purpose |
+| --- | --- | --- |
+| `Version` | int | Schema version (currently `1`). |
+| `PersonalTabs` | bool | Enable the tab workspace. |
+| `PersonalSearch` | bool | Enable Global Search. |
+| `PersonalMenuLayout` | bool | Group menus by function. |
+| `BackupSettingsOnExit` | bool | Create a local backup on exit. |
+| `PersonalWebDAV` | bool | Enable WebDAV backup. |
+| `WebDAVURL` / `WebDAVUser` / `WebDAVProxy` | string | WebDAV endpoint, user and optional proxy. |
+| `GlobalSearchMatchCase` / `GlobalSearchWholeWord` / `GlobalSearchRegex` | bool | Search option defaults. |
+| `SearchScopeMenu` / `SearchScopeTabs` / `SearchScopeText` / `SearchScopeRecent` | bool | Search range defaults. |
+| `SearchHistory` | string | Recent queries, `\|` separated; `\|` and `\\` are escaped. |
+| `RestoreTabs` / `SessionTabs` | bool/string | Restore the previous tab session. |
+| `SettingsWidth` / `SettingsHeight` | int | Saved settings-window size at logical DPI. |
+| `PersonalGuideVersion` | int | First-run guide marker. |

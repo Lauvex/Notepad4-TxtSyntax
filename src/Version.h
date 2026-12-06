@@ -31,6 +31,7 @@
 #define VERSION_NEWPAGE_DISPLAY		L"https://github.com/zufuliu/notepad4"
 #define VERSION_SCIPAGE_DISPLAY		L"https://www.scintilla.org/"
 
+#define HELP_LINK_PERSONAL_PROJECT_HOME L"https://github.com/Lauvex/Notepad4-TxtSyntax"
 #define HELP_LINK_LATEST_RELEASE	L"https://github.com/zufuliu/notepad4/releases"
 #define HELP_LINK_LATEST_BUILD		L"https://github.com/zufuliu/notepad4/actions"
 #define HELP_LINK_REPORT_ISSUE		L"https://github.com/zufuliu/notepad4/issues"
