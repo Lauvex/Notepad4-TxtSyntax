@@ -49,7 +49,10 @@ static bool Personal_HandleCommand(HWND hwnd, UINT command) noexcept {
 	case IDM_PERSONAL_MENU_LAYOUT:
 		bPersonalMenuLayout = !bPersonalMenuLayout;
 		if (selectedPopup) {
+			// The menu structure must be rebuilt. End tracking without making the
+			// user close the dropdown manually; WM_EXITMENULOOP applies it.
 			bPendingMenuLayout = true;
+			EndMenu();
 		} else {
 			Personal_RebuildMenu(hwnd);
 		}

@@ -2448,10 +2448,10 @@ static void Chrome_ApplyTheme() noexcept {
 	GlobalSearch_ApplyTheme();
 	Chrome_SetMenuBarOwnerDraw(hmenuMain);
 	Chrome_ApplyPopupMenus(hmenuMain);
-	// Changing the system menu theme recalculates native menu metrics.
-	// Keep those metrics stable until tracking finishes and repaint the app's own colors now.
-	if (settingsMenuHook) syncNativeMenuTheme = true;
-	else Chrome_SetNativeMenuTheme(dark);
+	// Apply the native menu theme immediately as well. ApplyStyleTheme()
+	// re-anchors the tracked popup if the menu metrics move.
+	syncNativeMenuTheme = false;
+	Chrome_SetNativeMenuTheme(dark);
 	Chrome_ApplyFrame(hwndMain, palette, dark);
 	Chrome_UpdatePopupBackground(hmenuMain);
 	if (hwndToolbar) SetWindowTheme(hwndToolbar, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
@@ -2479,6 +2479,7 @@ static void Chrome_ApplyTheme() noexcept {
 		DrawMenuBar(hwndMain);
 		RedrawWindow(hwndMain, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
 		Chrome_DrawMenuBar();
+		if (settingsMenuHook) EnumThreadWindows(GetCurrentThreadId(), RedrawOpenMenus, 0);
 	}
 }
 
