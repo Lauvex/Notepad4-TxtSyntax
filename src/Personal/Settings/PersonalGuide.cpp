@@ -51,6 +51,7 @@ GuideText BuildGuide(bool chinese) {
 		AddLine(guide, L"• 设置 → 主题风格：切换内置主题；主题管理窗口为固定尺寸。");
 		AddLine(guide, L"• 文档 → 语法高亮：选择语法和配色方案。");
 		AddLine(guide, L"• 其他个人窗口默认固定尺寸，避免布局错位。");
+		AddLine(guide, L"• 默认代码字体和默认文本字体是公共设置，所有主题共用。");
 		AddLine(guide, L"");
 		AddLine(guide, L"全局搜索", true);
 		AddLine(guide, L"• Ctrl+Shift+Q 打开全局搜索。");
@@ -89,6 +90,7 @@ GuideText BuildGuide(bool chinese) {
 		AddLine(guide, L"• Settings > Theme Style: switch built-in themes; Manage Themes is fixed-size.");
 		AddLine(guide, L"• Document > Syntax Highlighting: choose syntax and color schemes.");
 		AddLine(guide, L"• Other personal windows keep a fixed size to avoid layout problems.");
+		AddLine(guide, L"• Default code/text fonts are shared by every theme.");
 		AddLine(guide, L"");
 		AddLine(guide, L"Global Search", true);
 		AddLine(guide, L"• Ctrl+Shift+Q opens Global Search.");

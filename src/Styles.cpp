@@ -44,6 +44,8 @@
 
 extern EDITLEXER lexGlobal;
 extern EDITLEXER lexTextFile;
+
+static void Style_ApplyCommonFonts() noexcept;
 extern EDITLEXER lexTxtSyntax;
 extern EDITLEXER lex2ndTextFile;
 
@@ -1421,6 +1423,9 @@ void Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept {
 	if (!IsStyleLoaded(pLexNew)) {
 		Style_LoadOne(pLexNew);
 	}
+
+	// Default code/text fonts are shared by every theme.
+	Style_ApplyCommonFonts();
 
 	// Lexer
 	const int rid = pLexNew->rid;
@@ -3548,6 +3553,65 @@ bool Style_StrGetAlphaEx(bool outline, LPCWSTR lpszStyle, int *alpha) noexcept {
 
 //=============================================================================
 //
+// Common default fonts
+//
+// Default code/text fonts are shared by every theme. Only font attributes are
+// stored here; each theme keeps its own foreground/background colors.
+//=============================================================================
+
+constexpr LPCWSTR CommonFontSection = L"Personal Fonts";
+
+static void Style_GetFontOnly(LPCWSTR style, LPWSTR value, int capacity) noexcept {
+	value[0] = L'\0';
+	WCHAR temp[MAX_STYLE_VALUE_LENGTH]{};
+	Style_StrCopyFont(value, style, temp);
+	Style_StrCopyCharSet(value, style, temp);
+	Style_StrCopyLocale(value, style, temp);
+	Style_StrCopySize(value, style, temp);
+	Style_StrCopyWeight(value, style, temp);
+	Style_StrCopyBold(value, style);
+	Style_StrCopyItalic(value, style);
+	Style_StrCopyUnderline(value, style);
+	Style_StrCopyStrike(value, style);
+	(void)capacity;
+}
+
+static void Style_ApplyCommonFonts() noexcept {
+	WCHAR common[MAX_STYLE_VALUE_LENGTH]{};
+	for (int index = 0; index < 2; ++index) {
+		const bool code = index == 0;
+		const LPCWSTR key = code ? L"DefaultCodeFont" : L"DefaultTextFont";
+		if (GetPrivateProfileStringW(CommonFontSection, key, L"", common, COUNTOF(common), szIniFile) == 0 || !common[0]) {
+			continue;
+		}
+		const int styleIndex = code ? GlobalStyleIndex_DefaultCode : GlobalStyleIndex_DefaultText;
+		LPCWSTR themeStyle = lexGlobal.GetStyleValue(styleIndex);
+		WCHAR combined[MAX_STYLE_VALUE_LENGTH]{};
+		lstrcpynW(combined, common, COUNTOF(combined));
+		WCHAR temp[MAX_STYLE_VALUE_LENGTH]{};
+		// Preserve the current theme's non-font attributes.
+		Style_StrCopyCase(combined, themeStyle, temp);
+		Style_StrCopyFore(combined, themeStyle, temp);
+		Style_StrCopyBack(combined, themeStyle, temp);
+		Style_StrCopyAlpha(combined, themeStyle, temp);
+		Style_StrCopyOutline(combined, themeStyle, temp);
+		Style_StrCopyOverline(combined, themeStyle);
+		Style_StrCopyEOLFilled(combined, themeStyle);
+		lstrcpynW(lexGlobal.GetStyleValue(styleIndex), combined, MAX_EDITSTYLE_VALUE_SIZE);
+		lexGlobal.bStyleChanged = true;
+	}
+}
+
+static void Style_SaveCommonFont(bool code, LPCWSTR style) noexcept {
+	WCHAR value[MAX_STYLE_VALUE_LENGTH]{};
+	Style_GetFontOnly(style, value, COUNTOF(value));
+	if (!value[0]) return;
+	WritePrivateProfileStringW(CommonFontSection, code ? L"DefaultCodeFont" : L"DefaultTextFont",
+		value, szIniFile);
+}
+
+//=============================================================================
+//
 // Style_SelectFont()
 //
 bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultStyle) noexcept {
@@ -3662,6 +3726,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultSt
 void Style_SetDefaultFont(HWND hwnd, bool bCode) noexcept {
 	const int iIdx = bCode ? GlobalStyleIndex_DefaultCode : GlobalStyleIndex_DefaultText;
 	if (Style_SelectFont(hwnd, lexGlobal.GetStyleValue(iIdx), MAX_EDITSTYLE_VALUE_SIZE, true)) {
+		Style_SaveCommonFont(bCode, lexGlobal.GetStyleValue(iIdx));
 		fStylesModified |= STYLESMODIFIED_SOME_STYLE;
 		lexGlobal.bStyleChanged = true;
 		Style_SetLexer(pLexCurrent, false);
