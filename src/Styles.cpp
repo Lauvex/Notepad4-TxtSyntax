@@ -906,7 +906,7 @@ void Style_Save() noexcept {
 		fStylesModified &= ~STYLESMODIFIED_FILE_EXT;
 	}
 
-	if (!(fStylesModified & (STYLESMODIFIED_COLOR | STYLESMODIFIED_STYLE_MASK))) {
+	if (!StyleTheme_IsCustom(np2StyleTheme) || !(fStylesModified & (STYLESMODIFIED_COLOR | STYLESMODIFIED_STYLE_MASK))) {
 		fStylesModified = STYLESMODIFIED_NONE;
 		NP2HeapFree(pIniSectionBuf);
 		return;
@@ -3598,7 +3598,6 @@ static void Style_ApplyCommonFonts() noexcept {
 		Style_StrCopyOverline(combined, themeStyle);
 		Style_StrCopyEOLFilled(combined, themeStyle);
 		lstrcpynW(lexGlobal.GetStyleValue(styleIndex), combined, MAX_EDITSTYLE_VALUE_SIZE);
-		lexGlobal.bStyleChanged = true;
 	}
 }
 
@@ -3726,9 +3725,8 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultSt
 void Style_SetDefaultFont(HWND hwnd, bool bCode) noexcept {
 	const int iIdx = bCode ? GlobalStyleIndex_DefaultCode : GlobalStyleIndex_DefaultText;
 	if (Style_SelectFont(hwnd, lexGlobal.GetStyleValue(iIdx), MAX_EDITSTYLE_VALUE_SIZE, true)) {
+		// Fonts are public and saved outside the active theme.
 		Style_SaveCommonFont(bCode, lexGlobal.GetStyleValue(iIdx));
-		fStylesModified |= STYLESMODIFIED_SOME_STYLE;
-		lexGlobal.bStyleChanged = true;
 		Style_SetLexer(pLexCurrent, false);
 	}
 }
