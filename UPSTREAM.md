@@ -6,8 +6,8 @@
 
 | 分支 / 引用 | 用途 | 规则 |
 | --- | --- | --- |
-| `main`（本地） | 官方基线镜像，当前对齐 `v26.10r6392`（`46405bb8`） | **只允许 fast-forward**；不提交个人改动，不从个人分支合并进来 |
-| `personal/rebuild-v26.10r6392` | 个人默认分支（远端 HEAD） | 所有个人功能在这里提交 |
+| `main`（本地） | 官方基线镜像，当前对齐 `v26.12r6496`（`c86217e8`） | **只允许 fast-forward**；不提交个人改动，不从个人分支合并进来 |
+| `personal/rebuild-v26.12r6496` | 个人开发与发布分支 | 所有个人功能在这里提交 |
 | `upstream` remote | `https://github.com/zufuliu/notepad4.git` | 只 fetch，不 push |
 | `personal` remote | `https://github.com/Lauvex/Notepad4-TxtSyntax.git` | 个人分支与标签的发布目标 |
 
@@ -17,11 +17,11 @@
 
 ```text
 git fetch upstream --tags
-git switch -c sync/v26.11rXXXX personal/rebuild-v26.10r6392
-git merge upstream/v26.11rXXXX
+git switch -c sync/v26.12rXXXX personal/rebuild-v26.12r6496
+git merge upstream/v26.12rXXXX
 # 解决共享文件中的 // Personal: 钩子冲突
 # 构建 Release x64 + 跑个人回归清单
-git tag personal-v26.11rXXXX-1
+git tag personal-v26.12rXXXX-1
 ```
 
 建议开启 `git config rerere.enabled true`，冲突解决会被记住。合并后用 `git range-diff` 对比个人补丁在新基线上的变化。
@@ -42,10 +42,10 @@ git tag personal-v26.11rXXXX-1
 
 ## 共享文件偏离预算
 
-以官方基线 `46405bb8` 为参照，发布前用上面的脚本记录：
+以官方基线 `c86217e8`（`v26.12r6496`）为参照，发布前核查共享文件偏离：
 
-- `src/Notepad4.cpp` 是主要剩余偏离（当前约 +1047/−39，即约 1086 行）。600 行只作为健康度预警线，不是强制搬迁目标；优先保证二开代码与官方代码可区分、钩子可定位，不为数字做无收益搬迁。
-- 次要结构例外：`src/Styles.cpp` 的个人主题样式加载与调色板编辑已通过 `src/Personal/Theme/ThemeStyles.inl`、`ThemePalette.inl` 隔离，个人方案覆盖逻辑已通过 `src/Personal/Syntax/StyleSyntax.inl` 隔离；快捷键汇总窗口已迁入 `src/Personal/Settings/KeyboardShortcuts.cpp`；`locale/Locale.sln` 有意只保留简体中文项目，恢复上游多语言时再同步。
+- `src/Notepad4.cpp` 为主要集成文件，已移除双轨自绘菜单/弹窗逻辑，统一回归上游原生 `DarkMode`。
+- 次要结构例外：`src/Styles.cpp` 的个人主题样式加载通过 `src/Personal/Theme/ThemeStyles.inl` 隔离，个人方案覆盖逻辑通过 `src/Personal/Syntax/StyleSyntax.inl` 隔离；快捷键汇总窗口位于 `src/Personal/Settings/KeyboardShortcuts.cpp`；`locale/Locale.sln` 仅保留简体中文项目，恢复上游多语言时再同步。
 - 其他共享文件只允许钩子级改动；`resource.h` 当前只剩一行 include，`Notepad4.rc` 只剩个人菜单/快捷键钩子。
 - 新增/删除官方文件必须记录在接入清单中。
 
@@ -63,5 +63,5 @@ git tag personal-v26.11rXXXX-1
 
 | 日期 | 官方基线 | 个人默认分支 | 备注 |
 | --- | --- | --- | --- |
-| 2026-12-13 | `v26.12r6496`（`c86217e8`） | `sync/v26.12r6496` | 同步上游 Scintilla 5.7.0 与 Win10/11 原生深色模式底座；默认主题对齐为跟随系统，个人扩展主题与官方 3 选项分层共存 |
+| 2026-12-13 | `v26.12r6496`（`c86217e8`） | `personal/rebuild-v26.12r6496` | 同步上游 Scintilla 5.7.0 与 Win10/11 原生深色模式底座；完成 5 阶段全面重构（主题瘦身、标签重塑、命令面板全局搜索、设置/快捷键重塑、Storage 三层拆分与异步化）及全弹窗缩放/暗色滚动条适配，21/21 回归测试通过 |
 | 2026-12-05 | `v26.10r6392`（`46405bb8`） | `personal/rebuild-v26.10r6392` | 当前基线；标签 UI/会话、个人资源、`Personal.ini` schema、设置窗口与默认配置产出已落地；`Notepad4.cpp` 仍有约 1086 行集成偏离；个人主题默认样式已迁入 `Personal/Theme/ThemeStyles.inl` |

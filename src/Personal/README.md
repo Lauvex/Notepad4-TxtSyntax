@@ -7,9 +7,9 @@ contain small integration hooks marked with `// Personal:`.
 | --- | --- |
 | `Tabs/` | Tab workspace, strip layout/painting, owner-drawn UI, tooltip/notice bar, tab session controller, inter-process open routing. |
 | `Settings/` | Menu layout, all-settings window, personal guide dialog, keyboard shortcut overview, Personal.ini schema, window size memory, reset logic. |
-| `Theme/` | Theme presets, palette loading, theme editor, import/export, dialog chrome; `ThemeStyles.inl`/`ThemePalette.inl` hold personal default-style and palette-editor logic included by `Styles.cpp`. |
-| `Search/` | Global search window, result collection, options and persistence. |
-| `Storage/` | Local/WebDAV backup, restore archive, credentials, config manager. |
+| `Theme/` | Streamlined theme preset metadata and dark-mode query; `ThemeStyles.inl` holds personal default-style logic included by `Styles.cpp`. Dialog/menu dark mode is handled by upstream `DarkMode.cpp`. |
+| `Search/` | Borderless, resizable Global Search command palette with fuzzy matching, default recommendations, and keyboard-first navigation. |
+| `Storage/` | Three-layer architecture: `ConfigArchive.*` (archive codec, atomic writes, local versions), `WebDavClient.*` (headless thread-safe WinHTTP & Credential Manager), and `PersonalStorage.*` (UI dialogs with async channels). |
 | `Syntax/` | Legacy syntax override/binding compatibility; `StyleSyntax.inl` holds personal syntax-scheme integration included by `Styles.cpp`. |
 | `Resources/` | Personal dialogs, strings, resource IDs; included by the official rc files. |
 | `PersonalCommands.inl` | Thin command entry included by `MsgCommand`. |
@@ -21,9 +21,9 @@ contain small integration hooks marked with `// Personal:`.
 - `src/Notepad4.rc` and `locale/zh-Hans/Notepad4.rc` include the personal
   resource scripts.
 - `src/resource.h` includes `Personal/Resources/Personal_res.h`.
-- `src/Styles.cpp` only includes the three Personal theme/syntax `.inl` modules
-  and keeps small font/color-picker hooks; the theme and palette logic lives in
-  `src/Personal/Theme/` and `src/Personal/Syntax/`.
+- `src/Styles.cpp` only includes the two Personal theme/syntax `.inl` modules
+  (`ThemeStyles.inl` and `StyleSyntax.inl`) and keeps small font/color-picker
+  hooks; the theme logic lives in `src/Personal/Theme/` and `src/Personal/Syntax/`.
 - `src/Dialogs.cpp` only keeps the personal help-link hook and the message-box
   parent helper; the keyboard-shortcut overview lives in
   `src/Personal/Settings/KeyboardShortcuts.cpp`.
@@ -69,8 +69,9 @@ The schema lives in `Settings/PersonalSettings.cpp`; defaults are applied by
 
 | Key | Type | Purpose |
 | --- | --- | --- |
-| `Version` | int | Schema version (currently `1`). |
+| `Version` | int | Schema version (currently `2`). |
 | `PersonalTabs` | bool | Enable the tab workspace. |
+| `HideSingleTab` | bool | Auto-hide the tab bar when only one document is open. |
 | `PersonalSearch` | bool | Enable Global Search. |
 | `PersonalMenuLayout` | bool | Group menus by function. |
 | `BackupSettingsOnExit` | bool | Create a local backup on exit. |

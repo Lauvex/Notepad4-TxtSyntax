@@ -16,13 +16,13 @@ Launch the app from Explorer (not an elevated shell) and open each window:
 | `40818` | WebDAV | 203 URL |
 | `40824` | All Settings | 229 query |
 | `40822` | Backup and Restore | 234 version list |
-| `40910` | Manage Themes | theme editor |
 | `40827` | Keyboard Shortcuts | 232 query |
 | `40815` | Global Search | 201 query |
 | `40814` | Personal Guide | 256 guide text |
 
-Last result: all personal windows open with the expected controls. The All
-Settings window keeps `WS_THICKFRAME`; theme management stays fixed-size.
+Last result: all 6 personal windows open with the expected controls, keep
+`WS_THICKFRAME` for resizing, and apply dark-mode scrollbars and themes
+consistently (`21/21 PASSED, 0 FAILED`).
 
 ## Manual checks
 
@@ -32,7 +32,13 @@ Settings window keeps `WS_THICKFRAME`; theme management stays fixed-size.
 - WebDAV: URL presets, password show/hide, optional proxy field, inline test
   status.
 - Backup: version size and archive file count.
-- Tabs: middle-click close, `Ctrl+Shift+T`, context menu, restart restores tabs.
+- Tabs: middle-click close, `Ctrl+Shift+T`, `+` button and double-click blank
+  area to create a new tab, single-tab auto-hide (`40830`), context menu (close
+  others / close to the right / reopen closed), restart restores tabs.
+- Global Search: borderless command palette, edge-drag resize, default
+  recommendations, fuzzy matching, middle-ellipsized recent paths, and
+  keyboard-only navigation (`Up`/`Down`/`Page Up`/`Page Down` keep focus in the
+  query box).
 - Menus: grouped-menu and tabs switches keep the dropdown open; the change is
   applied after the dropdown closes, and is not lost if the menu is dismissed.
 - Search: scope, history, regex options and title result count. A query with

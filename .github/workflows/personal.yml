@@ -43,4 +43,9 @@ jobs:
             build\bin\Release\x64\matepath.exe
             build\bin\Release\x64\locale\zh-Hans\Notepad4.dll
             build\bin\Release\x64\locale\zh-Hans\matepath.dll
+            build\bin\Release\x64\Notepad4 *.ini
+            build\bin\Release\x64\*.ini-default
+            License.txt
+            readme.md
+            version.txt
           if-no-files-found: error
