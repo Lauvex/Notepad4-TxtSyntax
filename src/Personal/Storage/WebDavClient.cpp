@@ -5,6 +5,7 @@
 #include <wincred.h>
 #include <xmllite.h>
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -82,6 +83,15 @@ bool WritePassword(const WebDAVSettings &settings, LPCWSTR password) {
 	return CredWriteW(&credential, 0) != FALSE;
 }
 std::mutex webdavCacheMutex;
+std::atomic<bool> g_fastTimeout{false};
+
+void ApplyWebDAVTimeouts(HINTERNET session) noexcept {
+	if (g_fastTimeout.load(std::memory_order_relaxed)) {
+		WinHttpSetTimeouts(session, 3000, 3000, 5000, 5000);
+	} else {
+		WinHttpSetTimeouts(session, 10000, 10000, 20000, 20000);
+	}
+}
 HINTERNET OpenWebDAVSession(const WebDAVSettings &settings) noexcept {
 	HINTERNET session = WinHttpOpen(L"Notepad4-TxtSyntax/1.0",
 		WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -134,7 +144,7 @@ bool TransferWebDAVRaw(const WebDAVSettings &settings, LPCWSTR rootUrl, LPCWSTR 
 	if (!listing && !collection) resource += EscapePathPart(remoteKey);
 	HINTERNET session = OpenWebDAVSession(settings);
 	if (!session) return false;
-	WinHttpSetTimeouts(session, 10000, 10000, 20000, 20000);
+	ApplyWebDAVTimeouts(session);
 	HINTERNET connection = WinHttpConnect(session, host, parts.nPort, 0);
 	HINTERNET request = connection ? WinHttpOpenRequest(connection, method ? method : (upload ? L"PUT" : L"GET"), resource.c_str(),
 		nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -347,7 +357,7 @@ void ProbeWebDAV(const WebDAVSettings &settings, DWORD &statusCode, LPCWSTR pass
 	if (resource.back() != L'/') resource += L'/';
 	HINTERNET session = OpenWebDAVSession(settings);
 	if (!session) return;
-	WinHttpSetTimeouts(session, 10000, 10000, 20000, 20000);
+	ApplyWebDAVTimeouts(session);
 	HINTERNET connection = WinHttpConnect(session, host, parts.nPort, 0);
 	HINTERNET request = connection ? WinHttpOpenRequest(connection, L"PROPFIND", resource.c_str(), nullptr,
 		WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -487,6 +497,7 @@ bool WebDav_HasSavedPassword(const WebDAVSettings &settings) { return HasSavedPa
 bool WebDav_WritePassword(const WebDAVSettings &settings, LPCWSTR password) { return WritePassword(settings, password); }
 void WebDav_DeletePassword(LPCWSTR url) noexcept { DeletePassword(url); }
 void WebDav_ResetRootCache() noexcept { ResetWebDAVRootCache(); }
+void WebDav_SetFastTimeout(bool fast) noexcept { g_fastTimeout.store(fast, std::memory_order_relaxed); }
 void WebDav_Probe(const WebDAVSettings &settings, DWORD &statusCode, LPCWSTR passwordOverride) {
 	ProbeWebDAV(settings, statusCode, passwordOverride);
 }

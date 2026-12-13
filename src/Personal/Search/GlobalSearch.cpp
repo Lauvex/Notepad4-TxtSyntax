@@ -237,6 +237,21 @@ void AddMenuResults(SearchContext &ctx, HWND tree, const std::wstring &query) {
 	}
 }
 
+std::wstring FormatRecentFileRow(LPCWSTR path) {
+	const LPCWSTR name = PathFindFileNameW(path);
+	std::wstring row(name);
+	if (name != path) {
+		const std::wstring dir(path, name - 1);
+		WCHAR compactDir[MAX_PATH]{};
+		if (PathCompactPathExW(compactDir, dir.c_str(), 44, 0) && *compactDir) {
+			row.append(L"    ·    ").append(compactDir);
+		} else {
+			row.append(L"    ·    ").append(dir);
+		}
+	}
+	return row;
+}
+
 void AddRecentFiles(SearchContext &ctx, HWND tree, const std::wstring &query) {
 	HTREEITEM root = AddNode(tree, TVI_ROOT,
 		ctx.chinese ? L"最近文件" : L"Recent Files", 0);
@@ -247,17 +262,7 @@ void AddRecentFiles(SearchContext &ctx, HWND tree, const std::wstring &query) {
 		GlobalSearchResult result;
 		result.action = GlobalSearchAction::File;
 		lstrcpynW(result.path, path, MAX_PATH);
-		const LPCWSTR name = PathFindFileNameW(path);
-		std::wstring row(name);
-		if (name != path) {
-			const std::wstring dir(path, name - 1);
-			WCHAR compactDir[MAX_PATH]{};
-			if (PathCompactPathExW(compactDir, dir.c_str(), 44, 0) && *compactDir) {
-				row.append(L"    ·    ").append(compactDir);
-			} else {
-				row.append(L"    ·    ").append(dir);
-			}
-		}
+		const std::wstring row = FormatRecentFileRow(path);
 		AddResult(ctx, tree, root, row.c_str(), result);
 		any = true;
 	}
@@ -468,11 +473,7 @@ void AddDefaultRecommendations(SearchContext &ctx, HWND tree) {
 			GlobalSearchResult result;
 			result.action = GlobalSearchAction::File;
 			lstrcpynW(result.path, path, MAX_PATH);
-			const LPCWSTR name = PathFindFileNameW(path);
-			std::wstring row(name);
-			if (name != path) {
-				row.append(L"    ·    ").append(path, name - 1);
-			}
+			const std::wstring row = FormatRecentFileRow(path);
 			AddResult(ctx, tree, recentRoot, row.c_str(), result);
 			++added;
 		}
@@ -783,6 +784,27 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM
 	case WM_CTLCOLORSTATIC:
 	case WM_CTLCOLORBTN:
 		return FALSE;
+	case WM_NCCALCSIZE:
+		if (wParam == TRUE) {
+			auto *params = reinterpret_cast<NCCALCSIZE_PARAMS *>(lParam);
+			InflateRect(&params->rgrc[0], -1, -1);
+			SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 0);
+			return TRUE;
+		}
+		return FALSE;
+	case WM_NCPAINT: {
+		HDC dc = GetWindowDC(hwnd);
+		if (dc) {
+			RECT wr{};
+			GetWindowRect(hwnd, &wr);
+			OffsetRect(&wr, -wr.left, -wr.top);
+			const bool dark = StyleTheme_IsDark(styleThemeActive);
+			SetDCBrushColor(dc, dark ? RGB(72, 72, 72) : RGB(190, 190, 190));
+			FrameRect(dc, &wr, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+			ReleaseDC(hwnd, dc);
+		}
+		return TRUE;
+	}
 	case WM_GETMINMAXINFO: {
 		auto *info = reinterpret_cast<MINMAXINFO *>(lParam);
 		const int dpi = GetWindowDPI(hwnd);

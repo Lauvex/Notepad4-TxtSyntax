@@ -11,7 +11,9 @@
 #include <atomic>
 #include <cstdint>
 #include <cwchar>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -42,6 +44,7 @@ struct DialogChildAnchor {
 
 struct DialogResizeState {
 	SIZE initialClient{};
+	UINT initialDpi = USER_DEFAULT_SCREEN_DPI;
 	std::vector<DialogChildAnchor> anchors;
 };
 
@@ -50,6 +53,7 @@ void CaptureDialogAnchors(HWND dialog, DialogResizeState &state, HWND versionsLi
 	RECT client{};
 	GetClientRect(dialog, &client);
 	state.initialClient = {client.right, client.bottom};
+	state.initialDpi = GetWindowDPI(dialog);
 	RECT splitRect{};
 	if (versionsList) {
 		GetWindowRect(versionsList, &splitRect);
@@ -90,6 +94,20 @@ void CaptureDialogAnchors(HWND dialog, DialogResizeState &state, HWND versionsLi
 		}
 		state.anchors.push_back({child, rc, id, mode});
 	}
+}
+
+void RescaleDialogAnchors(DialogResizeState &state, UINT newDpi) noexcept {
+	if (!newDpi || !state.initialDpi || newDpi == state.initialDpi) return;
+	const UINT oldDpi = state.initialDpi;
+	state.initialClient.cx = MulDiv(state.initialClient.cx, static_cast<int>(newDpi), static_cast<int>(oldDpi));
+	state.initialClient.cy = MulDiv(state.initialClient.cy, static_cast<int>(newDpi), static_cast<int>(oldDpi));
+	for (auto &a : state.anchors) {
+		a.initialRect.left = MulDiv(a.initialRect.left, static_cast<int>(newDpi), static_cast<int>(oldDpi));
+		a.initialRect.top = MulDiv(a.initialRect.top, static_cast<int>(newDpi), static_cast<int>(oldDpi));
+		a.initialRect.right = MulDiv(a.initialRect.right, static_cast<int>(newDpi), static_cast<int>(oldDpi));
+		a.initialRect.bottom = MulDiv(a.initialRect.bottom, static_cast<int>(newDpi), static_cast<int>(oldDpi));
+	}
+	state.initialDpi = newDpi;
 }
 
 void ApplyDialogAnchors(HWND dialog, const DialogResizeState &state) noexcept {
@@ -146,9 +164,15 @@ struct WebDAVTestResult {
 	DWORD writeStatus = 0;
 };
 
+struct WebDAVSharedChannel {
+	std::atomic<bool> alive{true};
+	std::mutex mutex;
+	std::unique_ptr<WebDAVTestResult> pending;
+};
+
 struct WebDAVDialogState {
 	WebDAVSettings *settings = nullptr;
-	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+	std::shared_ptr<WebDAVSharedChannel> channel = std::make_shared<WebDAVSharedChannel>();
 	bool testing = false;
 	DialogResizeState resize;
 };
@@ -247,14 +271,36 @@ INT_PTR CALLBACK WebDAVDialogProc(HWND dialog, UINT message, WPARAM wParam, LPAR
 		InvalidateRect(dialog, nullptr, TRUE);
 		return TRUE;
 	}
+	if (message == WM_DPICHANGED && state) {
+		const UINT newDpi = HIWORD(wParam);
+		const auto *suggested = reinterpret_cast<const RECT *>(lParam);
+		RescaleDialogAnchors(state->resize, newDpi);
+		if (suggested) {
+			SetWindowPos(dialog, nullptr, suggested->left, suggested->top,
+				suggested->right - suggested->left, suggested->bottom - suggested->top,
+				SWP_NOZORDER | SWP_NOACTIVATE);
+		}
+		ApplyDialogAnchors(dialog, state->resize);
+		InvalidateRect(dialog, nullptr, TRUE);
+		return TRUE;
+	}
 	if (message == WM_DESTROY && state) {
-		state->alive->store(false);
+		state->channel->alive.store(false);
+		{
+			std::lock_guard lock(state->channel->mutex);
+			state->channel->pending.reset();
+		}
 		delete state;
 		SetWindowLongPtrW(dialog, DWLP_USER, 0);
 		return TRUE;
 	}
 	if (message == WM_APP_WEBDAV_TEST_DONE && state) {
-		std::unique_ptr<WebDAVTestResult> result(reinterpret_cast<WebDAVTestResult *>(lParam));
+		std::unique_ptr<WebDAVTestResult> result;
+		{
+			std::lock_guard lock(state->channel->mutex);
+			result = std::move(state->channel->pending);
+		}
+		if (!result) return TRUE;
 		state->testing = false;
 		EnableWindow(GetDlgItem(dialog, IDC_WEBDAV_TEST), TRUE);
 		EnableWindow(GetDlgItem(dialog, IDOK), TRUE);
@@ -357,8 +403,8 @@ INT_PTR CALLBACK WebDAVDialogProc(HWND dialog, UINT message, WPARAM wParam, LPAR
 		SetDlgItemTextW(dialog, IDC_WEBDAV_CREDENTIAL_STATUS, LocalText(L"Testing the connection…", L"正在测试连接…"));
 		std::wstring pwd(password);
 		SecureZeroMemory(password, sizeof(password));
-		auto alive = state->alive;
-		std::thread([dialog, alive, proposed, pwd = std::move(pwd)]() mutable {
+		auto channel = state->channel;
+		std::thread([dialog, channel, proposed, pwd = std::move(pwd)]() mutable {
 			auto result = std::make_unique<WebDAVTestResult>();
 			LPCWSTR overridePtr = pwd.empty() ? nullptr : pwd.c_str();
 			WebDav_Probe(proposed, result->status, overridePtr);
@@ -367,11 +413,12 @@ INT_PTR CALLBACK WebDAVDialogProc(HWND dialog, UINT message, WPARAM wParam, LPAR
 				result->writable = WebDav_ProbeWrite(proposed, result->writeStatus, overridePtr);
 			}
 			if (!pwd.empty()) SecureZeroMemory(pwd.data(), pwd.size() * sizeof(WCHAR));
-			if (alive->load() && IsWindow(dialog)) {
-				if (!PostMessageW(dialog, WM_APP_WEBDAV_TEST_DONE, 0, reinterpret_cast<LPARAM>(result.get()))) {
-					return;
+			if (channel->alive.load() && IsWindow(dialog)) {
+				{
+					std::lock_guard lock(channel->mutex);
+					channel->pending = std::move(result);
 				}
-				result.release();
+				PostMessageW(dialog, WM_APP_WEBDAV_TEST_DONE, 0, 0);
 			}
 		}).detach();
 		return TRUE;
@@ -418,6 +465,37 @@ struct CloudTaskResult {
 	std::vector<std::wstring> versions;
 };
 
+struct CloudSharedChannel {
+	std::atomic<bool> alive{true};
+	std::mutex mutex;
+	std::deque<std::unique_ptr<CloudTaskResult>> pending;
+
+	~CloudSharedChannel() noexcept {
+		for (auto &item : pending) {
+			if (item && item->kind == CloudTaskKind::Download && !item->tempPath.empty()) {
+				DeleteFileW(item->tempPath.c_str());
+			}
+		}
+	}
+};
+
+void PostCloudTaskResult(HWND dialog, const std::shared_ptr<CloudSharedChannel> &channel,
+	std::unique_ptr<CloudTaskResult> result) noexcept {
+	if (!result) return;
+	const bool alive = channel->alive.load() && IsWindow(dialog);
+	if (!alive) {
+		if (result->kind == CloudTaskKind::Download && !result->tempPath.empty()) {
+			DeleteFileW(result->tempPath.c_str());
+		}
+		return;
+	}
+	{
+		std::lock_guard lock(channel->mutex);
+		channel->pending.push_back(std::move(result));
+	}
+	PostMessageW(dialog, WM_APP_CLOUD_DONE, 0, 0);
+}
+
 struct ConfigManagerContext {
 	const WebDAVSettings &cloud;
 	bool &cloudEnabled;
@@ -425,7 +503,7 @@ struct ConfigManagerContext {
 	PersonalStorage_ApplySettings applySettings;
 	std::vector<std::wstring> versions;
 	int limit = ConfigArchive_ReadBackupLimit();
-	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+	std::shared_ptr<CloudSharedChannel> channel = std::make_shared<CloudSharedChannel>();
 	bool busy = false;
 	DialogResizeState resize;
 };
@@ -530,17 +608,13 @@ void RefreshVersionHistory(HWND dialog, ConfigManagerContext &context) {
 		}
 		SetManagerBusy(dialog, context, true);
 		SetDlgItemTextW(dialog, IDC_CONFIG_HISTORY_STATUS, LocalText(L"Loading WebDAV history…", L"正在读取 WebDAV 版本…"));
-		auto alive = context.alive;
+		auto channel = context.channel;
 		WebDAVSettings cloudCopy = context.cloud;
-		std::thread([dialog, alive, cloudCopy]() {
+		std::thread([dialog, channel, cloudCopy]() {
 			auto result = std::make_unique<CloudTaskResult>();
 			result->kind = CloudTaskKind::List;
 			result->success = WebDav_ListVersions(cloudCopy, result->versions, result->status);
-			if (alive->load() && IsWindow(dialog)) {
-				if (PostMessageW(dialog, WM_APP_CLOUD_DONE, 0, reinterpret_cast<LPARAM>(result.get()))) {
-					result.release();
-				}
-			}
+			PostCloudTaskResult(dialog, channel, std::move(result));
 		}).detach();
 		return;
 	}
@@ -725,17 +799,13 @@ void DeleteSelectedVersion(HWND dialog, ConfigManagerContext &context) {
 	if (IsCloudHistory(dialog)) {
 		SetManagerBusy(dialog, context, true);
 		SetDlgItemTextW(dialog, IDC_CONFIG_HISTORY_STATUS, LocalText(L"Deleting WebDAV version…", L"正在删除 WebDAV 版本…"));
-		auto alive = context.alive;
+		auto channel = context.channel;
 		WebDAVSettings cloudCopy = context.cloud;
-		std::thread([dialog, alive, cloudCopy, name]() {
+		std::thread([dialog, channel, cloudCopy, name]() {
 			auto result = std::make_unique<CloudTaskResult>();
 			result->kind = CloudTaskKind::Delete;
 			result->success = WebDav_Transfer(cloudCopy, nullptr, name.c_str(), false, result->status, L"DELETE");
-			if (alive->load() && IsWindow(dialog)) {
-				if (PostMessageW(dialog, WM_APP_CLOUD_DONE, 0, reinterpret_cast<LPARAM>(result.get()))) {
-					result.release();
-				}
-			}
+			PostCloudTaskResult(dialog, channel, std::move(result));
 		}).detach();
 		return;
 	}
@@ -784,22 +854,16 @@ void RestoreFromDialog(HWND dialog, ConfigManagerContext &context, bool fromFile
 		if (!PersonalStorage_GetDataFolder(folder, L"Recovery", true) || !GetTempFileNameW(folder, L"N4R", 0, path)) return;
 		SetManagerBusy(dialog, context, true);
 		SetDlgItemTextW(dialog, IDC_CONFIG_HISTORY_STATUS, LocalText(L"Downloading WebDAV backup…", L"正在下载 WebDAV 备份…"));
-		auto alive = context.alive;
+		auto channel = context.channel;
 		WebDAVSettings cloudCopy = context.cloud;
 		std::wstring tempPath = path;
-		std::thread([dialog, alive, cloudCopy, version, tempPath, selected]() {
+		std::thread([dialog, channel, cloudCopy, version, tempPath, selected]() {
 			auto result = std::make_unique<CloudTaskResult>();
 			result->kind = CloudTaskKind::Download;
 			result->tempPath = tempPath;
 			result->selectedModules = selected;
 			result->success = WebDav_Transfer(cloudCopy, tempPath.c_str(), version.c_str(), false, result->status);
-			if (alive->load() && IsWindow(dialog)) {
-				if (PostMessageW(dialog, WM_APP_CLOUD_DONE, 0, reinterpret_cast<LPARAM>(result.get()))) {
-					result.release();
-					return;
-				}
-			}
-			DeleteFileW(tempPath.c_str());
+			PostCloudTaskResult(dialog, channel, std::move(result));
 		}).detach();
 		return;
 	}
@@ -830,20 +894,16 @@ void BackUpFromDialog(HWND dialog, ConfigManagerContext &context) {
 		}
 		SetManagerBusy(dialog, context, true);
 		SetDlgItemTextW(dialog, IDC_CONFIG_HISTORY_STATUS, LocalText(L"Uploading WebDAV backup…", L"正在上传 WebDAV 备份…"));
-		auto alive = context.alive;
+		auto channel = context.channel;
 		WebDAVSettings cloudCopy = context.cloud;
 		std::wstring tempPath = path;
 		const int limit = context.limit;
-		std::thread([dialog, alive, cloudCopy, tempPath, name, limit]() {
+		std::thread([dialog, channel, cloudCopy, tempPath, name, limit]() {
 			auto result = std::make_unique<CloudTaskResult>();
 			result->kind = CloudTaskKind::Upload;
 			result->success = WebDav_UploadVersion(cloudCopy, tempPath.c_str(), name.c_str(), limit, result->status, &result->pruned);
 			DeleteFileW(tempPath.c_str());
-			if (alive->load() && IsWindow(dialog)) {
-				if (PostMessageW(dialog, WM_APP_CLOUD_DONE, 0, reinterpret_cast<LPARAM>(result.get()))) {
-					result.release();
-				}
-			}
+			PostCloudTaskResult(dialog, channel, std::move(result));
 		}).detach();
 		return;
 	}
@@ -885,15 +945,51 @@ INT_PTR CALLBACK ConfigManagerDialogProc(HWND dialog, UINT message, WPARAM wPara
 		}
 		return TRUE;
 	}
+	if (message == WM_DPICHANGED) {
+		auto *context = reinterpret_cast<ConfigManagerContext *>(GetWindowLongPtrW(dialog, DWLP_USER));
+		if (context) {
+			const UINT newDpi = HIWORD(wParam);
+			const auto *suggested = reinterpret_cast<const RECT *>(lParam);
+			RescaleDialogAnchors(context->resize, newDpi);
+			if (suggested) {
+				SetWindowPos(dialog, nullptr, suggested->left, suggested->top,
+					suggested->right - suggested->left, suggested->bottom - suggested->top,
+					SWP_NOZORDER | SWP_NOACTIVATE);
+			}
+			ApplyDialogAnchors(dialog, context->resize);
+			InvalidateRect(dialog, nullptr, TRUE);
+		}
+		return TRUE;
+	}
 	if (message == WM_DESTROY) {
 		auto *context = reinterpret_cast<ConfigManagerContext *>(GetWindowLongPtrW(dialog, DWLP_USER));
-		if (context) context->alive->store(false);
+		if (context) {
+			context->channel->alive.store(false);
+			std::lock_guard lock(context->channel->mutex);
+			for (auto &item : context->channel->pending) {
+				if (item && item->kind == CloudTaskKind::Download && !item->tempPath.empty()) {
+					DeleteFileW(item->tempPath.c_str());
+				}
+			}
+			context->channel->pending.clear();
+		}
 		return TRUE;
 	}
 	if (message == WM_APP_CLOUD_DONE) {
 		auto *context = reinterpret_cast<ConfigManagerContext *>(GetWindowLongPtrW(dialog, DWLP_USER));
-		std::unique_ptr<CloudTaskResult> result(reinterpret_cast<CloudTaskResult *>(lParam));
-		if (context && result) HandleCloudTaskDone(dialog, *context, std::move(result));
+		if (!context) return TRUE;
+		for (;;) {
+			std::unique_ptr<CloudTaskResult> result;
+			{
+				std::lock_guard lock(context->channel->mutex);
+				if (!context->channel->pending.empty()) {
+					result = std::move(context->channel->pending.front());
+					context->channel->pending.pop_front();
+				}
+			}
+			if (!result) break;
+			HandleCloudTaskDone(dialog, *context, std::move(result));
+		}
 		return TRUE;
 	}
 	if (message == WM_MEASUREITEM) {
@@ -983,18 +1079,14 @@ INT_PTR CALLBACK ConfigManagerDialogProc(HWND dialog, UINT message, WPARAM wPara
 			if (IsCloudHistory(dialog)) {
 				SetManagerBusy(dialog, context, true);
 				SetDlgItemTextW(dialog, IDC_CONFIG_HISTORY_STATUS, LocalText(L"Cleaning up WebDAV versions…", L"正在清理 WebDAV 版本…"));
-				auto alive = context.alive;
+				auto channel = context.channel;
 				WebDAVSettings cloudCopy = context.cloud;
 				const int limit = context.limit;
-				std::thread([dialog, alive, cloudCopy, limit]() {
+				std::thread([dialog, channel, cloudCopy, limit]() {
 					auto result = std::make_unique<CloudTaskResult>();
 					result->kind = CloudTaskKind::Prune;
 					result->success = WebDav_PruneVersions(cloudCopy, limit, result->status);
-					if (alive->load() && IsWindow(dialog)) {
-						if (PostMessageW(dialog, WM_APP_CLOUD_DONE, 0, reinterpret_cast<LPARAM>(result.get()))) {
-							result.release();
-						}
-					}
+					PostCloudTaskResult(dialog, channel, std::move(result));
 				}).detach();
 			} else {
 				WCHAR folder[MAX_PATH]{};

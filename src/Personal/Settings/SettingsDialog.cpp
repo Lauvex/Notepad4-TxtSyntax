@@ -419,7 +419,11 @@ static void Settings_Refresh(HWND dialog);
 static void Settings_Invoke(HWND dialog, UINT command) noexcept;
 
 static LRESULT CALLBACK Settings_FormProc(HWND form, UINT message, WPARAM wParam, LPARAM lParam,
-	UINT_PTR, DWORD_PTR) {
+	UINT_PTR id, DWORD_PTR) {
+	if (message == WM_NCDESTROY) {
+		RemoveWindowSubclass(form, Settings_FormProc, id);
+		return DefSubclassProc(form, message, wParam, lParam);
+	}
 	if (message == WM_CONTEXTMENU) {
 		POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
 		if (point.x == -1 && point.y == -1) GetCursorPos(&point);

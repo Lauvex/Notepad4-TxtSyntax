@@ -475,6 +475,10 @@ void PersonalStorage_BackupOnExit(const WebDAVSettings *cloud) noexcept {
 				}
 				std::vector<unsigned char> confirmed;
 				DWORD status = 0;
+				struct FastTimeoutGuard {
+					FastTimeoutGuard() noexcept { WebDav_SetFastTimeout(true); }
+					~FastTimeoutGuard() noexcept { WebDav_SetFastTimeout(false); }
+				} fastTimeout;
 				if ((!ReadAllBytes(receipt, confirmed, MaxConfigArchiveSize + 4096) || confirmed != stamp)
 					&& WebDav_UploadVersion(*cloud, latest, name.c_str(), limit, status)) {
 					WriteAllBytesAtomic(receipt, stamp);

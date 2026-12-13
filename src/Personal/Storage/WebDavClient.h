@@ -12,6 +12,7 @@ bool WebDav_HasSavedPassword(const WebDAVSettings &settings);
 bool WebDav_WritePassword(const WebDAVSettings &settings, LPCWSTR password);
 void WebDav_DeletePassword(LPCWSTR url) noexcept;
 void WebDav_ResetRootCache() noexcept;
+void WebDav_SetFastTimeout(bool fast) noexcept;
 
 void WebDav_Probe(const WebDAVSettings &settings, DWORD &statusCode, LPCWSTR passwordOverride = nullptr);
 bool WebDav_ProbeWrite(const WebDAVSettings &settings, DWORD &statusCode, LPCWSTR passwordOverride = nullptr);
