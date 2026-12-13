@@ -103,6 +103,7 @@ void ApplyDialogTheme(HWND dialog) noexcept {
 	SendMessageW(query, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(dark ? L""
 		: (ctx && ctx->chinese ? L"搜索功能、文件或内容" : L"Search commands, files, or text")));
 	SetWindowTheme(query, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+	DarkMode_SetDarkTitleBar(tree, dark);
 	SetWindowTheme(tree, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
 	if (HWND options = GetDlgItem(dialog, IDC_GLOBAL_OPTIONS)) {
 		SetWindowTheme(options, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
@@ -782,6 +783,33 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM
 	case WM_CTLCOLORSTATIC:
 	case WM_CTLCOLORBTN:
 		return FALSE;
+	case WM_GETMINMAXINFO: {
+		auto *info = reinterpret_cast<MINMAXINFO *>(lParam);
+		const int dpi = GetWindowDPI(hwnd);
+		info->ptMinTrackSize.x = MulDiv(460, dpi, USER_DEFAULT_SCREEN_DPI);
+		info->ptMinTrackSize.y = MulDiv(220, dpi, USER_DEFAULT_SCREEN_DPI);
+		return TRUE;
+	}
+	case WM_NCHITTEST: {
+		POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+		RECT wr{};
+		GetWindowRect(hwnd, &wr);
+		const int edge = MulDiv(6, GetWindowDPI(hwnd), USER_DEFAULT_SCREEN_DPI);
+		const bool left = pt.x >= wr.left && pt.x < wr.left + edge;
+		const bool right = pt.x <= wr.right && pt.x > wr.right - edge;
+		const bool bottom = pt.y <= wr.bottom && pt.y > wr.bottom - edge;
+		LRESULT hit = HTNOWHERE;
+		if (bottom && left) hit = HTBOTTOMLEFT;
+		else if (bottom && right) hit = HTBOTTOMRIGHT;
+		else if (left) hit = HTLEFT;
+		else if (right) hit = HTRIGHT;
+		else if (bottom) hit = HTBOTTOM;
+		if (hit != HTNOWHERE) {
+			SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, hit);
+			return TRUE;
+		}
+		return FALSE;
+	}
 	case WM_SIZING:
 		if (ctx) ctx->manuallySized = true;
 		return FALSE;
@@ -1080,7 +1108,7 @@ void GlobalSearch_Show(HINSTANCE resources, HWND owner, const HMENU &menu,
 	GetWindowRect(owner, &ownerRect);
 	GetWindowRect(searchWindow, &searchRect);
 	const int dpi = GetWindowDPI(owner);
-	int width = std::max(static_cast<int>(searchRect.right - searchRect.left), MulDiv(600, dpi, USER_DEFAULT_SCREEN_DPI));
+	int width = std::max(static_cast<int>(searchRect.right - searchRect.left), MulDiv(680, dpi, USER_DEFAULT_SCREEN_DPI));
 	int height = searchRect.bottom - searchRect.top;
 	int x = ownerRect.left + (ownerRect.right - ownerRect.left - width) / 2;
 	int y = ownerRect.top + (ownerRect.bottom - ownerRect.top) * 14 / 100;

@@ -4,6 +4,7 @@
 #include <richedit.h>
 #include <shellapi.h>
 #include <shlwapi.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -143,17 +144,53 @@ void FormatGuide(HWND dialog, HWND edit, const GuideText &guide) {
 	SendMessageW(edit, EM_SCROLLCARET, 0, 0);
 }
 
+void LayoutGuideDialog(HWND dialog) noexcept {
+	RECT client{};
+	GetClientRect(dialog, &client);
+	const int dpi = GetWindowDPI(dialog);
+	const int pad = MulDiv(10, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int btnW = MulDiv(92, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int btnH = MulDiv(26, dpi, USER_DEFAULT_SCREEN_DPI);
+	const HWND edit = GetDlgItem(dialog, IDC_PERSONAL_GUIDE_TEXT);
+	const HWND ok = GetDlgItem(dialog, IDOK);
+	if (!edit || !ok) return;
+	const int btnY = std::max(pad + 60, static_cast<int>(client.bottom) - pad - btnH);
+	SetWindowPos(edit, nullptr, pad, pad,
+		std::max(100, static_cast<int>(client.right) - 2 * pad),
+		std::max(80, btnY - pad - pad), SWP_NOZORDER | SWP_NOACTIVATE);
+	SetWindowPos(ok, nullptr, std::max(pad, static_cast<int>(client.right) - pad - btnW), btnY,
+		btnW, btnH, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 INT_PTR CALLBACK PersonalGuideProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
 	UNREFERENCED_PARAMETER(lParam);
+	if (message == WM_GETMINMAXINFO) {
+		auto *info = reinterpret_cast<MINMAXINFO *>(lParam);
+		const int dpi = GetWindowDPI(dialog);
+		info->ptMinTrackSize.x = MulDiv(420, dpi, USER_DEFAULT_SCREEN_DPI);
+		info->ptMinTrackSize.y = MulDiv(300, dpi, USER_DEFAULT_SCREEN_DPI);
+		return TRUE;
+	}
+	if (message == WM_SIZE && wParam != SIZE_MINIMIZED) {
+		LayoutGuideDialog(dialog);
+		return TRUE;
+	}
 	if (message == WM_INITDIALOG) {
 		const HWND edit = GetDlgItem(dialog, IDC_PERSONAL_GUIDE_TEXT);
 		if (!edit) {
 			EndDialog(dialog, IDCANCEL);
 			return TRUE;
 		}
+		const bool dark = PersonalTheme_IsDark();
 		const GuideText guide = BuildGuide(IsChineseUI());
 		FormatGuide(dialog, edit, guide);
-		DarkMode_SetDarkTitleBar(dialog, PersonalTheme_IsDark());
+		DarkMode_SetDarkTitleBar(dialog, dark);
+		DarkMode_SetDarkTitleBar(edit, dark);
+		SetWindowTheme(edit, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+		if (HWND ok = GetDlgItem(dialog, IDOK)) {
+			SetWindowTheme(ok, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+		}
+		LayoutGuideDialog(dialog);
 		CenterDlgInParent(dialog);
 		SetFocus(edit);
 		return TRUE;

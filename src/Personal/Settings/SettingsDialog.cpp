@@ -311,17 +311,33 @@ static void Settings_DrawChoice(const DRAWITEMSTRUCT *item) noexcept {
 	if ((item->itemState & (ODS_FOCUS | ODS_NOFOCUSRECT)) == ODS_FOCUS) DrawFocusRect(item->hDC, &bounds);
 }
 
+static LRESULT CALLBACK Settings_TreeProc(HWND tree, UINT message, WPARAM wParam, LPARAM lParam,
+	UINT_PTR id, DWORD_PTR) noexcept {
+	if (message == WM_ERASEBKGND) {
+		const HDC dc = reinterpret_cast<HDC>(wParam);
+		RECT rc{};
+		GetClientRect(tree, &rc);
+		SetDCBrushColor(dc, PersonalTheme_DialogColors().field);
+		FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+		return 1;
+	}
+	if (message == WM_NCDESTROY) RemoveWindowSubclass(tree, Settings_TreeProc, id);
+	return DefSubclassProc(tree, message, wParam, lParam);
+}
+
 static void Settings_ApplyTheme(HWND dialog) {
 	const bool dark = PersonalTheme_IsDark();
-	const auto colors = PersonalTheme_DialogColors();
 	DarkMode_SetDarkTitleBar(dialog, dark);
 	const HWND tree = GetDlgItem(dialog, IDC_SETTINGS_TREE);
+	DarkMode_SetDarkTitleBar(tree, dark);
 	SetWindowTheme(tree, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
 	const HWND form = GetDlgItem(dialog, IDC_SETTINGS_FORM);
+	DarkMode_SetDarkTitleBar(form, dark);
 	SetWindowTheme(form, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
 	for (HWND control = GetWindow(form, GW_CHILD); control; control = GetWindow(control, GW_HWNDNEXT)) {
 		WCHAR windowClass[16]{};
 		GetClassNameW(control, windowClass, COUNTOF(windowClass));
+		DarkMode_SetDarkTitleBar(control, dark);
 		SetWindowTheme(control, dark ? (StrCaseEqual(windowClass, WC_COMBOBOXW) ? L"DarkMode_CFD" : L"DarkMode_Explorer") : nullptr, nullptr);
 	}
 	for (int id : {IDC_RESET_ALL, IDC_SETTINGS_RESET_CATEGORY, IDCANCEL}) {
@@ -850,6 +866,7 @@ static INT_PTR CALLBACK AllSettingsProc(HWND dialog, UINT message, WPARAM wParam
 		const HWND form = GetDlgItem(dialog, IDC_SETTINGS_FORM);
 		SetWindowLongPtrW(form, GWL_EXSTYLE, GetWindowLongPtrW(form, GWL_EXSTYLE) | WS_EX_CONTROLPARENT);
 		SetWindowSubclass(form, Settings_FormProc, 0, 0);
+		if (tree) SetWindowSubclass(tree, Settings_TreeProc, 0, 0);
 		if (HMENU menu = Settings_CreatePages(tree, cn)) {
 			SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(menu));
 			SendMessageW(tree, LB_SETCURSEL, 0, 0);
@@ -859,8 +876,8 @@ static INT_PTR CALLBACK AllSettingsProc(HWND dialog, UINT message, WPARAM wParam
 		int savedWidth = 0, savedHeight = 0;
 		const UINT initDpi = GetWindowDPI(dialog);
 		const bool hasSaved = PersonalSettings_GetWindowSize(szIniFile, savedWidth, savedHeight);
-		const int targetWidth = hasSaved ? std::max(savedWidth, 780) : 820;
-		const int targetHeight = hasSaved ? std::max(savedHeight, 540) : 560;
+		const int targetWidth = hasSaved ? std::max(savedWidth, 780) : 860;
+		const int targetHeight = hasSaved ? std::max(savedHeight, 540) : 600;
 		SetWindowPos(dialog, nullptr, 0, 0, MulDiv(targetWidth, initDpi, USER_DEFAULT_SCREEN_DPI),
 			MulDiv(targetHeight, initDpi, USER_DEFAULT_SCREEN_DPI), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 		Settings_Fill(dialog);

@@ -1394,7 +1394,16 @@ BOOL CALLBACK DarkEnumChildProc(HWND hwnd, LPARAM lParam) noexcept {
 		}
 		SetWindowTheme(hwnd, theme, nullptr);
 	} else if (StrEqualLen(className, len, WC_LISTBOX)) {
-		SetWindowTheme(hwnd, theme, nullptr);
+		if (fnAllowDarkModeForWindow) {
+			fnAllowDarkModeForWindow(hwnd, (enumParam.flag & DarkEnumFlag_Active) != 0);
+		}
+		SetWindowTheme(hwnd, enumParam.explorerTheme, nullptr);
+	} else if (StrCaseEqual(className, L"RICHEDIT50W")
+		|| (StrEqualLen(className, len, WC_STATIC) && (GetWindowStyle(hwnd) & (WS_VSCROLL | WS_HSCROLL)) != 0)) {
+		if (fnAllowDarkModeForWindow) {
+			fnAllowDarkModeForWindow(hwnd, (enumParam.flag & DarkEnumFlag_Active) != 0);
+		}
+		SetWindowTheme(hwnd, enumParam.explorerTheme, nullptr);
 	} else if (StrEqualLen(className, len, WC_LINK)) {
 		LinkItemLite item{};
 		item.mask = LIF_ITEMINDEX | LIF_STATE;

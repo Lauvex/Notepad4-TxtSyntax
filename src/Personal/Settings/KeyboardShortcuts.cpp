@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include "Helpers.h"
+#include "DarkMode.h"
 #include "Dialogs.h"
 #include "Personal/Settings/MenuLayout.h"
 #include "Personal/Theme/PersonalThemes.h"
@@ -333,7 +334,21 @@ INT_PTR CALLBACK KeyboardShortcutsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, L
 		ListView_SetBkColor(list, colors.field);
 		ListView_SetTextBkColor(list, colors.field);
 		ListView_SetTextColor(list, colors.text);
-		SetWindowTheme(list, PersonalTheme_IsDark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+		const bool dark = PersonalTheme_IsDark();
+		DarkMode_SetDarkTitleBar(hwnd, dark);
+		DarkMode_SetDarkTitleBar(list, dark);
+		SetWindowTheme(list, dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+		if (HWND query = GetDlgItem(hwnd, IDC_SHORTCUT_QUERY)) {
+			DarkMode_SetDarkTitleBar(query, dark);
+			SetWindowTheme(query, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+		}
+		if (HWND scope = GetDlgItem(hwnd, IDC_SHORTCUT_SCOPE)) {
+			DarkMode_SetDarkTitleBar(scope, dark);
+			SetWindowTheme(scope, dark ? L"DarkMode_CFD" : nullptr, nullptr);
+		}
+		if (HWND closeBtn = GetDlgItem(hwnd, IDOK)) {
+			SetWindowTheme(closeBtn, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+		}
 		ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
 		const LPCWSTR titles[] = {chinese ? L"快捷键" : L"Shortcut", chinese ? L"操作 / 菜单位置" : L"Action / menu path",
 			chinese ? L"范围" : L"Scope"};

@@ -33,9 +33,105 @@ LPCWSTR LocalText(LPCWSTR english, LPCWSTR chinese) noexcept {
 	return Personal_IsChineseUI() ? chinese : english;
 }
 
+struct DialogChildAnchor {
+	HWND hwnd = nullptr;
+	RECT initialRect{};
+	int id = 0;
+	enum class Mode { TopLeft, TopRight, TopStretchW, MiddleStretchBoth, BottomLeft, BottomRight, BottomStretchW } mode = Mode::TopLeft;
+};
+
+struct DialogResizeState {
+	SIZE initialClient{};
+	std::vector<DialogChildAnchor> anchors;
+};
+
+void CaptureDialogAnchors(HWND dialog, DialogResizeState &state, HWND versionsList = nullptr) {
+	state.anchors.clear();
+	RECT client{};
+	GetClientRect(dialog, &client);
+	state.initialClient = {client.right, client.bottom};
+	RECT splitRect{};
+	if (versionsList) {
+		GetWindowRect(versionsList, &splitRect);
+		MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT *>(&splitRect), 2);
+	}
+	for (HWND child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+		RECT rc{};
+		GetWindowRect(child, &rc);
+		MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT *>(&rc), 2);
+		const int id = GetDlgCtrlID(child);
+		DialogChildAnchor::Mode mode = DialogChildAnchor::Mode::TopLeft;
+		if (versionsList) {
+			if (child == versionsList) {
+				mode = DialogChildAnchor::Mode::MiddleStretchBoth;
+			} else if (rc.top >= splitRect.bottom) {
+				if (id == IDC_CONFIG_DELETE_VERSION || id == IDC_CONFIG_CREATE_VERSION
+					|| id == IDC_CONFIG_RESTORE_VERSION || id == IDCANCEL) {
+					mode = DialogChildAnchor::Mode::BottomRight;
+				} else if (id == IDC_CONFIG_HISTORY_STATUS || (rc.right - rc.left) > state.initialClient.cx * 55 / 100) {
+					mode = DialogChildAnchor::Mode::BottomStretchW;
+				} else {
+					mode = DialogChildAnchor::Mode::BottomLeft;
+				}
+			} else {
+				if (id == IDC_CONFIG_CONNECTION || id == IDC_CONFIG_REFRESH) {
+					mode = DialogChildAnchor::Mode::TopRight;
+				} else if ((rc.right - rc.left) > state.initialClient.cx * 75 / 100) {
+					mode = DialogChildAnchor::Mode::TopStretchW;
+				}
+			}
+		} else {
+			// WebDAV dialog: 按钮贴右下，编辑框和状态文本随宽度拉伸。
+			if (id == IDC_WEBDAV_TEST || id == IDOK || id == IDCANCEL) {
+				mode = DialogChildAnchor::Mode::BottomRight;
+			} else {
+				mode = DialogChildAnchor::Mode::TopStretchW;
+			}
+		}
+		state.anchors.push_back({child, rc, id, mode});
+	}
+}
+
+void ApplyDialogAnchors(HWND dialog, const DialogResizeState &state) noexcept {
+	if (state.initialClient.cx <= 0 || state.initialClient.cy <= 0 || state.anchors.empty()) return;
+	RECT client{};
+	GetClientRect(dialog, &client);
+	const int dx = static_cast<int>(client.right) - state.initialClient.cx;
+	const int dy = static_cast<int>(client.bottom) - state.initialClient.cy;
+	HDWP batch = BeginDeferWindowPos(static_cast<int>(state.anchors.size()));
+	for (const auto &a : state.anchors) {
+		if (!IsWindow(a.hwnd)) continue;
+		int x = a.initialRect.left;
+		int y = a.initialRect.top;
+		int w = a.initialRect.right - a.initialRect.left;
+		int h = a.initialRect.bottom - a.initialRect.top;
+		switch (a.mode) {
+		case DialogChildAnchor::Mode::TopLeft: break;
+		case DialogChildAnchor::Mode::TopRight: x += dx; break;
+		case DialogChildAnchor::Mode::TopStretchW: w = std::max(40, w + dx); break;
+		case DialogChildAnchor::Mode::MiddleStretchBoth: w = std::max(80, w + dx); h = std::max(60, h + dy); break;
+		case DialogChildAnchor::Mode::BottomLeft: y += dy; break;
+		case DialogChildAnchor::Mode::BottomRight: x += dx; y += dy; break;
+		case DialogChildAnchor::Mode::BottomStretchW: y += dy; w = std::max(60, w + dx); break;
+		}
+		constexpr UINT flags = SWP_NOZORDER | SWP_NOACTIVATE;
+		if (batch) batch = DeferWindowPos(batch, a.hwnd, nullptr, x, y, w, h, flags);
+		else SetWindowPos(a.hwnd, nullptr, x, y, w, h, flags);
+	}
+	if (batch) EndDeferWindowPos(batch);
+}
+
 void ApplyStorageDialogTheme(HWND dialog) noexcept {
 	const bool dark = StyleTheme_IsDark(styleThemeActive);
 	DarkMode_SetDarkTitleBar(dialog, dark);
+	for (HWND child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+		WCHAR cls[24]{};
+		GetClassNameW(child, cls, COUNTOF(cls));
+		if (StrCaseEqual(cls, WC_LISTBOXW) || StrCaseEqual(cls, WC_BUTTONW) || StrCaseEqual(cls, WC_EDITW)) {
+			DarkMode_SetDarkTitleBar(child, dark);
+			SetWindowTheme(child, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
+		}
+	}
 	RedrawWindow(dialog, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
 
@@ -54,6 +150,7 @@ struct WebDAVDialogState {
 	WebDAVSettings *settings = nullptr;
 	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
 	bool testing = false;
+	DialogResizeState resize;
 };
 
 void ReadWebDAVFields(HWND dialog, WebDAVSettings &proposed) noexcept {
@@ -134,7 +231,20 @@ INT_PTR CALLBACK WebDAVDialogProc(HWND dialog, UINT message, WPARAM wParam, LPAR
 		SetWindowSubclass(GetDlgItem(dialog, IDC_WEBDAV_PASSWORD), WebDAVEditSubclass, 2, 0);
 		UpdateWebDAVCredentialStatus(dialog);
 		ApplyStorageDialogTheme(dialog);
+		CaptureDialogAnchors(dialog, state->resize);
 		CenterDlgInParent(dialog);
+		return TRUE;
+	}
+	if (message == WM_GETMINMAXINFO) {
+		auto *info = reinterpret_cast<MINMAXINFO *>(lParam);
+		const int dpi = GetWindowDPI(dialog);
+		info->ptMinTrackSize.x = MulDiv(440, dpi, USER_DEFAULT_SCREEN_DPI);
+		info->ptMinTrackSize.y = MulDiv(310, dpi, USER_DEFAULT_SCREEN_DPI);
+		return TRUE;
+	}
+	if (message == WM_SIZE && state && wParam != SIZE_MINIMIZED) {
+		ApplyDialogAnchors(dialog, state->resize);
+		InvalidateRect(dialog, nullptr, TRUE);
 		return TRUE;
 	}
 	if (message == WM_DESTROY && state) {
@@ -317,6 +427,7 @@ struct ConfigManagerContext {
 	int limit = ConfigArchive_ReadBackupLimit();
 	std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
 	bool busy = false;
+	DialogResizeState resize;
 };
 
 bool IsCloudHistory(HWND dialog) noexcept {
@@ -755,7 +866,23 @@ INT_PTR CALLBACK ConfigManagerDialogProc(HWND dialog, UINT message, WPARAM wPara
 		CheckDlgButton(dialog, IDC_CONFIG_SOURCE_LOCAL, BST_CHECKED);
 		RefreshVersionHistory(dialog, context);
 		ApplyStorageDialogTheme(dialog);
+		CaptureDialogAnchors(dialog, context.resize, GetDlgItem(dialog, IDC_CONFIG_VERSIONS));
 		CenterDlgInParent(dialog);
+		return TRUE;
+	}
+	if (message == WM_GETMINMAXINFO) {
+		auto *info = reinterpret_cast<MINMAXINFO *>(lParam);
+		const int dpi = GetWindowDPI(dialog);
+		info->ptMinTrackSize.x = MulDiv(560, dpi, USER_DEFAULT_SCREEN_DPI);
+		info->ptMinTrackSize.y = MulDiv(460, dpi, USER_DEFAULT_SCREEN_DPI);
+		return TRUE;
+	}
+	if (message == WM_SIZE && wParam != SIZE_MINIMIZED) {
+		auto *context = reinterpret_cast<ConfigManagerContext *>(GetWindowLongPtrW(dialog, DWLP_USER));
+		if (context) {
+			ApplyDialogAnchors(dialog, context->resize);
+			InvalidateRect(dialog, nullptr, TRUE);
+		}
 		return TRUE;
 	}
 	if (message == WM_DESTROY) {
