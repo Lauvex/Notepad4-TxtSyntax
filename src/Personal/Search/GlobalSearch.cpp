@@ -249,8 +249,13 @@ void AddRecentFiles(SearchContext &ctx, HWND tree, const std::wstring &query) {
 		const LPCWSTR name = PathFindFileNameW(path);
 		std::wstring row(name);
 		if (name != path) {
-			const LPCWSTR separator = name - 1;
-			row.append(L"    ·    ").append(path, separator);
+			const std::wstring dir(path, name - 1);
+			WCHAR compactDir[MAX_PATH]{};
+			if (PathCompactPathExW(compactDir, dir.c_str(), 44, 0) && *compactDir) {
+				row.append(L"    ·    ").append(compactDir);
+			} else {
+				row.append(L"    ·    ").append(dir);
+			}
 		}
 		AddResult(ctx, tree, root, row.c_str(), result);
 		any = true;
@@ -836,6 +841,86 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM
 		}
 		return TRUE;
 	case WM_NOTIFY:
+		if (ctx && reinterpret_cast<NMHDR *>(lParam)->idFrom == IDC_GLOBAL_TREE
+			&& reinterpret_cast<NMHDR *>(lParam)->code == NM_CUSTOMDRAW) {
+			auto *cd = reinterpret_cast<NMTVCUSTOMDRAW *>(lParam);
+			if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) {
+				SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, CDRF_NOTIFYITEMDRAW);
+				return TRUE;
+			}
+			if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
+				const bool dark = StyleTheme_IsDark(styleThemeActive);
+				const auto colors = PersonalTheme_DialogColors();
+				const bool selected = (cd->nmcd.uItemState & CDIS_SELECTED) != 0;
+				const bool isGroup = cd->nmcd.lItemlParam == 0;
+				if (selected) {
+					cd->clrTextBk = dark ? RGB(54, 54, 54) : RGB(228, 236, 248);
+					cd->clrText = dark ? RGB(255, 255, 255) : colors.text;
+				} else if (isGroup) {
+					cd->clrTextBk = colors.field;
+					cd->clrText = Chrome_MixColor(colors.field, colors.text, 78);
+				} else {
+					cd->clrTextBk = colors.field;
+					cd->clrText = colors.text;
+				}
+				SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, CDRF_NOTIFYPOSTPAINT);
+				return TRUE;
+			}
+			if (cd->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT) {
+				const bool dark = StyleTheme_IsDark(styleThemeActive);
+				const auto colors = PersonalTheme_DialogColors();
+				const bool selected = (cd->nmcd.uItemState & CDIS_SELECTED) != 0;
+				const HTREEITEM hItem = reinterpret_cast<HTREEITEM>(cd->nmcd.dwItemSpec);
+				if (selected && hItem) {
+					RECT rowRect{};
+					TreeView_GetItemRect(cd->nmcd.hdr.hwndFrom, hItem, &rowRect, FALSE);
+					const int barW = std::max(2, MulDiv(2, GetWindowDPI(hwnd), USER_DEFAULT_SCREEN_DPI));
+					const int vPad = MulDiv(2, GetWindowDPI(hwnd), USER_DEFAULT_SCREEN_DPI);
+					RECT bar{rowRect.left, rowRect.top + vPad, rowRect.left + barW, rowRect.bottom - vPad};
+					SetDCBrushColor(cd->nmcd.hdc, dark ? RGB(76, 154, 255) : GetSysColor(COLOR_HIGHLIGHT));
+					FillRect(cd->nmcd.hdc, &bar, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+				}
+				// 最近文件项：右侧目录使用次级弱化色叠加渲染，主次分明。
+				if (hItem && cd->nmcd.lItemlParam > 0) {
+					WCHAR text[MAX_PATH + 80]{};
+					TVITEMW item{};
+					item.mask = TVIF_TEXT;
+					item.hItem = hItem;
+					item.pszText = text;
+					item.cchTextMax = COUNTOF(text);
+					if (TreeView_GetItem(cd->nmcd.hdr.hwndFrom, &item)) {
+						constexpr LPCWSTR kSep = L"    ·    ";
+						if (LPCWSTR sep = wcsstr(text, kSep)) {
+							RECT textRect{};
+							if (TreeView_GetItemRect(cd->nmcd.hdr.hwndFrom, hItem, &textRect, TRUE)) {
+								const int prefixLen = static_cast<int>(sep - text);
+								SIZE prefixSize{};
+								const HFONT font = reinterpret_cast<HFONT>(SendMessageW(cd->nmcd.hdr.hwndFrom, WM_GETFONT, 0, 0));
+								const HGDIOBJ oldFont = font ? SelectObject(cd->nmcd.hdc, font) : nullptr;
+								GetTextExtentPoint32W(cd->nmcd.hdc, text, prefixLen, &prefixSize);
+								RECT tailRect{textRect.left + prefixSize.cx, textRect.top,
+									std::max(textRect.right, cd->nmcd.rc.right) - 4, textRect.bottom};
+								if (tailRect.left < tailRect.right) {
+									const COLORREF bg = selected
+										? (dark ? RGB(54, 54, 54) : RGB(228, 236, 248))
+										: colors.field;
+									SetDCBrushColor(cd->nmcd.hdc, bg);
+									FillRect(cd->nmcd.hdc, &tailRect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+									SetBkMode(cd->nmcd.hdc, TRANSPARENT);
+									SetTextColor(cd->nmcd.hdc, Chrome_MixColor(bg, colors.text, 55));
+									DrawTextW(cd->nmcd.hdc, sep, -1, &tailRect,
+										DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS | DT_NOPREFIX);
+								}
+								if (oldFont) SelectObject(cd->nmcd.hdc, oldFont);
+							}
+						}
+					}
+				}
+				SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, CDRF_DODEFAULT);
+				return TRUE;
+			}
+			return FALSE;
+		}
 		if (ctx && reinterpret_cast<NMHDR *>(lParam)->idFrom == IDC_GLOBAL_TREE
 			&& reinterpret_cast<NMHDR *>(lParam)->code == TVN_GETINFOTIPW) {
 			auto *tip = reinterpret_cast<NMTVGETINFOTIPW *>(lParam);

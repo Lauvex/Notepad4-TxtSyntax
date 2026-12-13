@@ -769,6 +769,66 @@ INT_PTR CALLBACK ConfigManagerDialogProc(HWND dialog, UINT message, WPARAM wPara
 		if (context && result) HandleCloudTaskDone(dialog, *context, std::move(result));
 		return TRUE;
 	}
+	if (message == WM_MEASUREITEM) {
+		auto *measure = reinterpret_cast<MEASUREITEMSTRUCT *>(lParam);
+		if (measure->CtlID == IDC_CONFIG_VERSIONS) {
+			measure->itemHeight = MulDiv(24, GetWindowDPI(dialog), USER_DEFAULT_SCREEN_DPI);
+			return TRUE;
+		}
+		return FALSE;
+	}
+	if (message == WM_DRAWITEM) {
+		const auto *item = reinterpret_cast<const DRAWITEMSTRUCT *>(lParam);
+		if (item->CtlID == IDC_CONFIG_VERSIONS) {
+			const bool dark = StyleTheme_IsDark(styleThemeActive);
+			const auto colors = PersonalTheme_DialogColors();
+			const bool selected = (item->itemState & ODS_SELECTED) != 0;
+			const COLORREF bg = selected
+				? (dark ? RGB(54, 54, 54) : RGB(228, 236, 248))
+				: colors.field;
+			const HBRUSH brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+			SetDCBrushColor(item->hDC, bg);
+			FillRect(item->hDC, &item->rcItem, brush);
+			if (item->itemID == UINT(-1)) return TRUE;
+			const UINT dpi = GetWindowDPI(item->hwndItem);
+			if (selected) {
+				const int barW = std::max(3, MulDiv(3, dpi, USER_DEFAULT_SCREEN_DPI));
+				const int vPad = MulDiv(3, dpi, USER_DEFAULT_SCREEN_DPI);
+				RECT bar{item->rcItem.left, item->rcItem.top + vPad, item->rcItem.left + barW, item->rcItem.bottom - vPad};
+				SetDCBrushColor(item->hDC, dark ? RGB(76, 154, 255) : GetSysColor(COLOR_HIGHLIGHT));
+				FillRect(item->hDC, &bar, brush);
+			}
+			WCHAR text[160]{};
+			if (SendMessageW(item->hwndItem, LB_GETTEXT, item->itemID, reinterpret_cast<LPARAM>(text)) < 0) return TRUE;
+			const int padX = MulDiv(12, dpi, USER_DEFAULT_SCREEN_DPI);
+			RECT rowRect{item->rcItem.left + padX, item->rcItem.top, item->rcItem.right - padX, item->rcItem.bottom};
+			const HGDIOBJ oldFont = SelectObject(item->hDC, reinterpret_cast<HFONT>(SendMessageW(item->hwndItem, WM_GETFONT, 0, 0)));
+			SetBkMode(item->hDC, TRANSPARENT);
+			if (LPWSTR split = wcsstr(text, L"    ")) {
+				*split = L'\0';
+				LPWSTR kind = split + 4;
+				while (*kind == L' ') ++kind;
+				SetTextColor(item->hDC, selected && dark ? RGB(255, 255, 255) : colors.text);
+				DrawTextW(item->hDC, text, -1, &rowRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				SetTextColor(item->hDC, Chrome_MixColor(bg, colors.text, 62));
+				DrawTextW(item->hDC, kind, -1, &rowRect, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+			} else {
+				SetTextColor(item->hDC, selected && dark ? RGB(255, 255, 255) : colors.text);
+				DrawTextW(item->hDC, text, -1, &rowRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+			}
+			SelectObject(item->hDC, oldFont);
+			return TRUE;
+		}
+		return FALSE;
+	}
+	if (message == WM_CTLCOLORLISTBOX && reinterpret_cast<HWND>(lParam) == GetDlgItem(dialog, IDC_CONFIG_VERSIONS)) {
+		const auto colors = PersonalTheme_DialogColors();
+		const HDC dc = reinterpret_cast<HDC>(wParam);
+		SetTextColor(dc, colors.text);
+		SetBkColor(dc, colors.field);
+		SetDCBrushColor(dc, colors.field);
+		return reinterpret_cast<INT_PTR>(GetStockObject(DC_BRUSH));
+	}
 	if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT
 		|| message == WM_CTLCOLORLISTBOX || message == WM_CTLCOLORBTN) {
 		return FALSE;

@@ -5,6 +5,7 @@
 struct TabBarLayout {
 	int first, visible, count, width, height, inset;
 	RECT overflow;
+	RECT addButton;
 
 	RECT ItemRect(int index) const noexcept {
 		const int left = inset + (index - first) * width;

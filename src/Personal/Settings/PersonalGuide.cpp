@@ -38,19 +38,19 @@ bool IsChineseUI() noexcept {
 GuideText BuildGuide(bool chinese) {
 	GuideText guide;
 	if (chinese) {
-		AddLine(guide, L"个人功能（默认全部启用）", true);
-		AddLine(guide, L"• 多标签页：在同一个窗口内打开多个文件。");
-		AddLine(guide, L"• 全局搜索：搜索菜单命令、已打开的标签、当前文档和最近文件。");
-		AddLine(guide, L"• 按功能分组的菜单：按用途整理菜单；可在设置中关闭。");
-		AddLine(guide, L"• 退出时自动备份：退出时保存一份本地设置备份。");
-		AddLine(guide, L"• WebDAV 同步：把设置备份同步到 WebDAV。");
-		AddLine(guide, L"• 启动时恢复标签页：重新打开上次的标签页。");
+		AddLine(guide, L"个人版核心功能", true);
+		AddLine(guide, L"• 多标签页：同一窗口内管理多个文档，支持单标签自动隐藏与未保存圆点提示。");
+		AddLine(guide, L"• 全局搜索：无边框命令面板，默认展示已打开标签、最近文件与常用命令，支持模糊匹配。");
+		AddLine(guide, L"• 按功能分组的菜单：按用途整理菜单；可在设置中切回官方布局。");
+		AddLine(guide, L"• 退出时自动备份：退出时保存一份本地设置备份（.n4cfg）。");
+		AddLine(guide, L"• WebDAV 同步：在「备份与恢复」中配置后，可将配置异步同步到 WebDAV。");
+		AddLine(guide, L"• 启动时恢复标签页：重新打开上次的会话。");
 		AddLine(guide, L"");
 		AddLine(guide, L"界面与设置", true);
-		AddLine(guide, L"• 设置 → 全部设置：按用途搜索和调整所有选项；窗口可调整大小。");
-		AddLine(guide, L"• 设置 → 主题风格：切换内置主题；主题管理窗口为固定尺寸。");
+		AddLine(guide, L"• 设置 → 全部设置：支持自由缩放、分类导航与实时搜索。");
+		AddLine(guide, L"• 设置 → 主题风格：支持跟随系统、官方浅色/暗色以及 4 套经典编辑器配色预设。");
+		AddLine(guide, L"• 帮助 → 快捷键汇总：支持自由缩放、搜索与双击直接执行主窗口命令。");
 		AddLine(guide, L"• 文档 → 语法高亮：选择语法和配色方案。");
-		AddLine(guide, L"• 其他个人窗口默认固定尺寸，避免布局错位。");
 		AddLine(guide, L"• 默认代码字体和默认文本字体是公共设置，所有主题共用。");
 		AddLine(guide, L"");
 		AddLine(guide, L"全局搜索", true);
@@ -77,19 +77,19 @@ GuideText BuildGuide(bool chinese) {
 		AddLine(guide, L"• Ctrl+Shift+Q：全局搜索");
 		AddLine(guide, L"• 帮助 → 快捷键汇总：查看全部快捷键");
 	} else {
-		AddLine(guide, L"Personal features (all enabled by default)", true);
-		AddLine(guide, L"• Multiple tabs: open several files in one window.");
-		AddLine(guide, L"• Global Search: search menu commands, open tabs, the current document and recent files.");
-		AddLine(guide, L"• Menu grouped by function: organize menus by purpose; turn it off in Settings.");
-		AddLine(guide, L"• Back up on exit: save a local settings backup when the app exits.");
-		AddLine(guide, L"• WebDAV sync: upload settings backups to WebDAV.");
+		AddLine(guide, L"Personal edition features", true);
+		AddLine(guide, L"• Multiple tabs: manage files in one window with modified dots and optional auto-hide for a single tab.");
+		AddLine(guide, L"• Global Search: borderless command palette with open tabs, recent files, quick commands and fuzzy matching.");
+		AddLine(guide, L"• Menu grouped by function: organize menus by purpose; switch back to the official layout in Settings.");
+		AddLine(guide, L"• Back up on exit: save a local settings backup (.n4cfg) when the app exits.");
+		AddLine(guide, L"• WebDAV sync: after configuring in Backup and Restore, sync settings asynchronously to WebDAV.");
 		AddLine(guide, L"• Restore tabs on startup: reopen the previous session.");
 		AddLine(guide, L"");
 		AddLine(guide, L"Interface and settings", true);
-		AddLine(guide, L"• Settings > All Settings: search and change every preference; the window is resizable.");
-		AddLine(guide, L"• Settings > Theme Style: switch built-in themes; Manage Themes is fixed-size.");
+		AddLine(guide, L"• Settings > All Settings: resizable, category navigation and live search.");
+		AddLine(guide, L"• Settings > Theme Style: Follow System, official Light/Dark, plus 4 classic editor color presets.");
+		AddLine(guide, L"• Help > Keyboard Shortcuts: resizable, searchable, and double-click runs main commands.");
 		AddLine(guide, L"• Document > Syntax Highlighting: choose syntax and color schemes.");
-		AddLine(guide, L"• Other personal windows keep a fixed size to avoid layout problems.");
 		AddLine(guide, L"• Default code/text fonts are shared by every theme.");
 		AddLine(guide, L"");
 		AddLine(guide, L"Global Search", true);

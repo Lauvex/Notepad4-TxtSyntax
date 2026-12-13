@@ -190,8 +190,10 @@ void FillShortcutList(HWND hwnd, const ShortcutDialog &data) {
 	}
 	SendMessageW(list, WM_SETREDRAW, TRUE, 0);
 	InvalidateRect(list, nullptr, TRUE);
-	WCHAR summary[64]{};
-	swprintf_s(summary, data.chinese ? L"显示 %d 项，共 %u 项" : L"%d of %u shortcuts",
+	WCHAR summary[128]{};
+	swprintf_s(summary, data.chinese
+		? L"显示 %d / %u 项 · 双击主窗口命令可直接执行"
+		: L"%d of %u shortcuts · Double-click a main command to run",
 		ListView_GetItemCount(list), static_cast<unsigned>(data.rows.size()));
 	SetDlgItemTextW(hwnd, IDC_SHORTCUT_COUNT, summary);
 }
@@ -407,7 +409,29 @@ void DisplayKeyboardShortcuts(HWND hwnd, HMENU menu, HACCEL mainKeys, HACCEL fin
 	for (const auto &name : extraNames) labels.try_emplace(name.id, chinese ? name.chinese : name.english);
 
 	LoadShortcutAccelerators(data, mainKeys, ShortcutScope::Main, labels);
-	std::stable_sort(data.rows.begin(), data.rows.end(), [](const ShortcutRow &a, const ShortcutRow &b) {
+	const auto menuPriority = [chinese](const std::wstring &cmd) -> int {
+		const size_t sep = cmd.find(L" › ");
+		if (sep == std::wstring::npos) return 100;
+		const std::wstring top = cmd.substr(0, sep);
+		const LPCWSTR order[] = {
+			chinese ? L"文件" : L"File",
+			chinese ? L"编辑" : L"Edit",
+			chinese ? L"搜索" : L"Search",
+			chinese ? L"查看" : L"View",
+			chinese ? L"文档" : L"Document",
+			chinese ? L"设置" : L"Settings",
+			chinese ? L"工具" : L"Tools",
+			chinese ? L"帮助" : L"Help",
+		};
+		for (int i = 0; i < COUNTOF(order); ++i) {
+			if (top == order[i]) return i;
+		}
+		return 50;
+	};
+	std::stable_sort(data.rows.begin(), data.rows.end(), [&](const ShortcutRow &a, const ShortcutRow &b) {
+		const int pa = menuPriority(a.command);
+		const int pb = menuPriority(b.command);
+		if (pa != pb) return pa < pb;
 		return a.command < b.command;
 	});
 	LoadShortcutAccelerators(data, findKeys, ShortcutScope::Find, labels);

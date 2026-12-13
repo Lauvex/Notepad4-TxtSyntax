@@ -55,14 +55,18 @@ TabBarLayout TabBar_GetLayout(HWND tabBar) noexcept {
 	const int minimum = Scale(106);
 	const int maximum = Scale(176);
 	const int available = std::max(0, static_cast<int>(client.right) - 2 * inset);
-	const bool overflow = count > 1 && available / count < minimum;
-	const int overflowWidth = overflow ? std::min(available, Scale(38)) : 0;
-	const int tabSpace = available - overflowWidth;
+	const int addWidth = available > Scale(26) ? Scale(26) : 0;
+	const int tabBudget = available - addWidth;
+	const bool overflow = count > 1 && tabBudget / count < minimum;
+	const int overflowWidth = overflow ? std::min(tabBudget, Scale(38)) : 0;
+	const int tabSpace = tabBudget - overflowWidth;
 	const int visible = tabSpace >= minimum ? std::min(count, tabSpace / minimum) : (tabSpace > 0 && count > 0 ? 1 : 0);
 	const int width = visible ? std::min(maximum, tabSpace / visible) : 0;
 	const int first = std::clamp(firstVisibleTab, 0, count - visible);
-	return {first, visible, count, width, static_cast<int>(client.bottom), inset,
-		{client.right - overflowWidth, 0, client.right, client.bottom}};
+	const RECT overflowRect{client.right - overflowWidth, 0, client.right, client.bottom};
+	const int addLeft = overflow ? (overflowRect.left - addWidth) : (inset + visible * width);
+	const RECT addRect{addLeft, 0, addLeft + addWidth, client.bottom};
+	return {first, visible, count, width, static_cast<int>(client.bottom), inset, overflowRect, addRect};
 }
 
 bool TabBar_Scroll(HWND tabBar, int steps) noexcept {
@@ -103,7 +107,8 @@ COLORREF TabBar_StripBackgroundColor() noexcept {
 	if (PersonalTheme_IsDark()) {
 		return Chrome_MixColor(editorBack, RGB(0, 0, 0), 34);
 	}
-	return RGB(232, 234, 238);
+	// 浅色主题跟随编辑器画布微压暗，避免 Solarized Light 等暖色主题出现冷灰断层。
+	return Chrome_MixColor(editorBack, RGB(0, 0, 0), 9);
 }
 
 void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool flashPin, bool hoveredTab, int hoveredButton, int pressedButton) noexcept {

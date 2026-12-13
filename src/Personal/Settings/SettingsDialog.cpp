@@ -453,7 +453,9 @@ static LRESULT CALLBACK Settings_FormProc(HWND form, UINT message, WPARAM wParam
 		const auto colors = PersonalTheme_DialogColors();
 		const bool field = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX;
 		const COLORREF bg = field ? colors.field : colors.panel;
-		SetTextColor(dc, colors.text);
+		const bool isDetail = message == WM_CTLCOLORSTATIC
+			&& GetWindowLongPtrW(reinterpret_cast<HWND>(lParam), GWLP_USERDATA) == 1;
+		SetTextColor(dc, isDetail ? Chrome_MixColor(colors.panel, colors.text, 66) : colors.text);
 		SetBkColor(dc, bg);
 		SetDCBrushColor(dc, bg);
 		return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
@@ -643,15 +645,17 @@ static void Settings_AddRows(SettingsForm &layout, HMENU menu, LPCWSTR query, LP
 				layout.padding + labelWidth, controlWidth - labelWidth, layout.rowHeight);
 			layout.height += layout.rowHeight + layout.padding;
 		}
+		const bool isSwitch = !Settings_GetChoice(command) && Settings_IsSwitch(command);
 		if (detail) {
-			const int inset = layout.padding * 2;
+			const int inset = isSwitch ? MulDiv(20, GetWindowDPI(layout.form), USER_DEFAULT_SCREEN_DPI) : 0;
 			const HDC dc = GetDC(layout.form);
 			RECT bounds{0, 0, controlWidth - inset, 0};
 			const HGDIOBJ old = SelectObject(dc, layout.font);
 			DrawTextW(dc, detail, -1, &bounds, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
 			SelectObject(dc, old);
 			ReleaseDC(layout.form, dc);
-			layout.Add(WC_STATICW, detail, SS_NOPREFIX, 0, layout.padding + inset, controlWidth - inset, bounds.bottom);
+			const HWND detailCtrl = layout.Add(WC_STATICW, detail, SS_NOPREFIX, 0, layout.padding + inset, controlWidth - inset, bounds.bottom);
+			if (detailCtrl) SetWindowLongPtrW(detailCtrl, GWLP_USERDATA, 1);
 			layout.height += bounds.bottom;
 		}
 		layout.height += layout.padding;
@@ -883,6 +887,34 @@ static INT_PTR CALLBACK AllSettingsProc(HWND dialog, UINT message, WPARAM wParam
 		}
 		DestroyWindow(dialog);
 		return TRUE;
+	}
+	if (message == WM_PAINT) {
+		PAINTSTRUCT paint{};
+		HDC dc = BeginPaint(dialog, &paint);
+		const auto colors = PersonalTheme_DialogColors();
+		RECT client{};
+		GetClientRect(dialog, &client);
+		SetDCBrushColor(dc, colors.panel);
+		FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+		if (tree) {
+			RECT treeRect{};
+			GetWindowRect(tree, &treeRect);
+			MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT *>(&treeRect), 2);
+			const int sepX = treeRect.right + MulDiv(7, GetWindowDPI(dialog), USER_DEFAULT_SCREEN_DPI);
+			RECT sep{sepX, treeRect.top, sepX + 1, treeRect.bottom};
+			SetDCBrushColor(dc, colors.border);
+			FillRect(dc, &sep, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+		}
+		EndPaint(dialog, &paint);
+		return TRUE;
+	}
+	if (message == WM_CTLCOLORLISTBOX && reinterpret_cast<HWND>(lParam) == tree) {
+		const auto colors = PersonalTheme_DialogColors();
+		const HDC dc = reinterpret_cast<HDC>(wParam);
+		SetTextColor(dc, colors.text);
+		SetBkColor(dc, colors.field);
+		SetDCBrushColor(dc, colors.field);
+		return reinterpret_cast<INT_PTR>(GetStockObject(DC_BRUSH));
 	}
 	if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT
 		|| message == WM_CTLCOLORLISTBOX || message == WM_CTLCOLORBTN) {

@@ -104,6 +104,8 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 	static bool animate = false;
 	static int wheelDelta = 0;
 	static bool overflowHover = false;
+	static bool addHover = false;
+	static bool addPressed = false;
 	if (g_resetDragState) {
 		g_resetDragState = false;
 		dragSource = dragTarget = -1;
@@ -112,6 +114,8 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		animate = false;
 		wheelDelta = 0;
 		overflowHover = false;
+		addHover = false;
+		addPressed = false;
 	}
 	if (!g_host.workspace && message != WM_NCDESTROY) {
 		return DefSubclassProc(hwnd, message, wParam, lParam);
@@ -270,12 +274,14 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		int index = -1;
 		const int kind = TabBar_HitButton(layout, point, index);
 		const bool overflow = PtInRect(&layout.overflow, point);
-		if (hotTab != g_hoveredTabIndex || index != tabButtonHoverIndex || kind != tabButtonHoverKind || overflow != overflowHover) {
+		const bool hotAdd = PtInRect(&layout.addButton, point);
+		if (hotTab != g_hoveredTabIndex || index != tabButtonHoverIndex || kind != tabButtonHoverKind || overflow != overflowHover || hotAdd != addHover) {
 			if (hwndTabTooltip) SendMessageW(hwndTabTooltip, TTM_POP, 0, 0);
 			g_hoveredTabIndex = hotTab;
 			tabButtonHoverIndex = index;
 			tabButtonHoverKind = kind;
 			overflowHover = overflow;
+			addHover = hotAdd;
 			Tabs_ActionTip(index, kind, point);
 			InvalidateRect(hwnd, nullptr, FALSE);
 		}
@@ -287,13 +293,15 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		tabButtonHoverIndex = -1;
 		tabButtonHoverKind = 0;
 		overflowHover = false;
+		addHover = false;
+		addPressed = false;
 		InvalidateRect(hwnd, nullptr, FALSE);
 	} else if (message == WM_SETCURSOR) {
 		POINT point{};
 		GetCursorPos(&point);
 		ScreenToClient(hwnd, &point);
 		int index = -1;
-		if (TabBar_HitButton(layout, point, index) || PtInRect(&layout.overflow, point)) {
+		if (TabBar_HitButton(layout, point, index) || PtInRect(&layout.overflow, point) || PtInRect(&layout.addButton, point)) {
 			SetCursor(LoadCursorW(nullptr, IDC_HAND));
 			return TRUE;
 		}
@@ -353,6 +361,24 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 			}
 		}
 		if (savedDC) RestoreDC(dc, savedDC);
+		if (layout.addButton.right > layout.addButton.left) {
+			RECT btn = layout.addButton;
+			InflateRect(&btn, -MulDiv(3, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI), -MulDiv(3, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI));
+			if (addHover || addPressed) {
+				SetDCBrushColor(dc, Chrome_MixColor(strip, colors.text, addPressed ? 24 : 15));
+				FillRect(dc, &btn, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+			}
+			const int cx = (layout.addButton.left + layout.addButton.right) / 2;
+			const int cy = (layout.addButton.top + layout.addButton.bottom) / 2;
+			const int arm = MulDiv(4, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI);
+			const int thick = std::max(1, MulDiv(1, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI));
+			const COLORREF plusColor = Chrome_MixColor(strip, colors.text, addHover ? 95 : 70);
+			SetDCBrushColor(dc, plusColor);
+			const RECT hBar{cx - arm, cy - thick / 2, cx + arm + 1, cy - thick / 2 + thick};
+			const RECT vBar{cx - thick / 2, cy - arm, cx - thick / 2 + thick, cy + arm + 1};
+			FillRect(dc, &hBar, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+			FillRect(dc, &vBar, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+		}
 		if (layout.visible < layout.count) {
 			RECT button = layout.overflow;
 			const COLORREF foreground = colors.text;
@@ -383,6 +409,12 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 			Tabs_ShowOverflow(hwnd, layout.overflow);
 			return 0;
 		}
+		if (PtInRect(&layout.addButton, point)) {
+			addPressed = true;
+			SetCapture(hwnd);
+			InvalidateRect(hwnd, nullptr, FALSE);
+			return 0;
+		}
 		tabButtonPressedKind = TabBar_HitButton(layout, point, tabButtonPressedIndex);
 		if (tabButtonPressedKind && static_cast<size_t>(tabButtonPressedIndex) < g_host.workspace->documents.size()) {
 			tabButtonPressedId = g_host.workspace->documents[tabButtonPressedIndex].id;
@@ -404,6 +436,15 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 			SetCapture(hwnd);
 			return 0;
 		}
+	} else if (message == WM_LBUTTONUP && addPressed) {
+		POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+		addPressed = false;
+		if (GetCapture() == hwnd) ReleaseCapture();
+		InvalidateRect(hwnd, nullptr, FALSE);
+		if (PtInRect(&layout.addButton, point)) {
+			PostMessageW(GetParent(hwnd), WM_COMMAND, IDM_FILE_NEW, 0);
+		}
+		return 0;
 	} else if (message == WM_LBUTTONUP && tabButtonPressedKind) {
 		POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
 		int index = -1;
@@ -430,9 +471,12 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		tabButtonPressedKind = 0;
 		tabButtonPressedIndex = -1;
 		tabButtonPressedId = 0;
+		addPressed = false;
 	} else if (message == WM_NCDESTROY) {
 		wheelDelta = 0;
 		overflowHover = false;
+		addHover = false;
+		addPressed = false;
 		RemoveWindowSubclass(hwnd, TabSubclassProc, 0);
 	}
 	return DefSubclassProc(hwnd, message, wParam, lParam);
