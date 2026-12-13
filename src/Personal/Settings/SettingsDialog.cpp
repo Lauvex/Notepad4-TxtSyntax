@@ -146,7 +146,7 @@ static constexpr SettingsChoice settingsChoices[] = {
 
 static const SettingsChoice *Settings_GetChoice(UINT command) noexcept {
 	if ((command >= themeChoice.first && command <= themeChoice.last)
-		|| (command >= IDM_STYLE_SOLARIZED_LIGHT && command <= IDM_STYLE_GITHUB_LIGHT)) return &themeChoice;
+		|| (command >= IDM_STYLE_SOLARIZED_LIGHT && command <= IDM_STYLE_PINE_DARK)) return &themeChoice;
 	for (const auto &choice : settingsChoices) {
 		if (command >= choice.first && command <= choice.last) return &choice;
 	}
@@ -257,8 +257,8 @@ static HMENU Settings_CreatePages(HWND tree, bool chinese) {
 			};
 			if (choice == &themeChoice) {
 				for (UINT id : {IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_LIGHT, IDM_VIEW_STYLE_THEME_DARK, IDM_STYLE_SOLARIZED_LIGHT,
-					IDM_STYLE_TANGO_WARM_DARK, IDM_STYLE_GRUVBOX_LIGHT, IDM_STYLE_GRUVBOX_DARK,
-					IDM_STYLE_GITHUB_LIGHT, IDM_STYLE_ONE_DARK}) append(id);
+					IDM_STYLE_PINE_LIGHT, IDM_STYLE_GRUVBOX_LIGHT, IDM_STYLE_ONE_DARK,
+					IDM_STYLE_GRUVBOX_DARK, IDM_STYLE_PINE_DARK}) append(id);
 			} else if (choice) {
 				for (UINT id = choice->first; id <= choice->last; ++id) append(id);
 			} else append(command);

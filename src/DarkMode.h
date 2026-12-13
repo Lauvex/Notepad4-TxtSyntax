@@ -63,4 +63,5 @@ HWND Dialog_SetCommandSource(HWND source) noexcept;
 HWND Dialog_CommandParent(HWND owner) noexcept;
 void DarkMode_InitTreeView(HWND hwndTV) noexcept;
 void DarkMode_InitFileListView(HWND hwndLV) noexcept;
+void DarkMode_AttachEditScrollBar(HWND hwnd) noexcept;
 #define DarkMode_UseDarkScrollBar(hwnd)		SetWindowTheme((hwnd), L"DarkMode_Explorer", nullptr)

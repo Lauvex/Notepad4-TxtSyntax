@@ -51,7 +51,7 @@ GuideText BuildGuide(bool chinese) {
 		AddLine(guide, L"");
 		AddLine(guide, L"界面与设置", true);
 		AddLine(guide, L"• 设置 → 全部设置：支持自由缩放、分类导航与实时搜索。");
-		AddLine(guide, L"• 设置 → 主题风格：支持跟随系统、官方浅色/暗色以及 4 套经典编辑器配色预设。");
+		AddLine(guide, L"• 设置 → 主题风格：支持跟随系统、官方浅/暗色以及 6 套一体化全窗口主题（日光浅、松雾浅、复古浅、One Dark、复古暗、松影暗）。");
 		AddLine(guide, L"• 帮助 → 快捷键汇总：支持自由缩放、搜索与双击直接执行主窗口命令。");
 		AddLine(guide, L"• 文档 → 语法高亮：选择语法和配色方案。");
 		AddLine(guide, L"• 默认代码字体和默认文本字体是公共设置，所有主题共用。");
@@ -90,7 +90,7 @@ GuideText BuildGuide(bool chinese) {
 		AddLine(guide, L"");
 		AddLine(guide, L"Interface and settings", true);
 		AddLine(guide, L"• Settings > All Settings: resizable, category navigation and live search.");
-		AddLine(guide, L"• Settings > Theme Style: Follow System, official Light/Dark, plus 4 classic editor color presets.");
+		AddLine(guide, L"• Settings > Theme Style: Follow System, official Light/Dark, plus 6 full-window cohesive themes (Solarized Light, Pine Light, Gruvbox Light, One Dark, Gruvbox Dark, Pine Dark).");
 		AddLine(guide, L"• Help > Keyboard Shortcuts: resizable, searchable, and double-click runs main commands.");
 		AddLine(guide, L"• Document > Syntax Highlighting: choose syntax and color schemes.");
 		AddLine(guide, L"• Default code/text fonts are shared by every theme.");

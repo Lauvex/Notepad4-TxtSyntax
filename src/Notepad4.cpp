@@ -2029,6 +2029,7 @@ void EditCreate(HWND hwndParent) noexcept {
 						  nullptr);
 	hwndEdit = hwnd;
 	InitScintillaHandle(hwnd);
+	DarkMode_AttachEditScrollBar(hwndEdit);
 	//SciInitThemes(hwnd);
 	if (DarkMode_IsActive()) {
 		DarkMode_UseDarkScrollBar(hwnd);
@@ -2376,7 +2377,16 @@ static LRESULT CALLBACK SettingsMenuFilter(int code, WPARAM wParam, LPARAM lPara
 static void ApplyStyleTheme(HWND hwnd, int theme) noexcept {
 	if (theme == styleThemeSetting) return;
 	Style_OnStyleThemeChanged(hwnd, theme);
+	DarkMode_SetDarkTitleBar(hwnd, DarkMode_IsActive());
+	RecreateBars(hwnd, g_hInstance, true);
+	UpdateToolbar();
+	UpdateStatusbar();
+	RECT client{};
+	GetClientRect(hwnd, &client);
+	MsgSize(hwnd, SIZE_RESTORED, MAKELPARAM(client.right, client.bottom));
 	PersonalTheme_RefreshUI();
+	RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+	RedrawWindow(hwndEdit, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
 }
 
 static void PersonalTheme_RefreshUI() noexcept {
@@ -2975,11 +2985,11 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		? (IDM_VIEW_STYLE_THEME_SYSTEM + 1 + styleThemeSetting) : 0;
 	CheckMenuRadioItem(hmenu, IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_DARK, i, MF_BYCOMMAND);
 	CheckCmd(hmenu, IDM_STYLE_SOLARIZED_LIGHT, styleThemeSetting == StyleTheme_SolarizedLight);
-	CheckCmd(hmenu, IDM_STYLE_TANGO_WARM_DARK, styleThemeSetting == StyleTheme_TangoWarmDark);
-	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_DARK, styleThemeSetting == StyleTheme_GruvboxDark);
+	CheckCmd(hmenu, IDM_STYLE_PINE_LIGHT, styleThemeSetting == StyleTheme_PineLight);
 	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_LIGHT, styleThemeSetting == StyleTheme_GruvboxLight);
 	CheckCmd(hmenu, IDM_STYLE_ONE_DARK, styleThemeSetting == StyleTheme_OneDark);
-	CheckCmd(hmenu, IDM_STYLE_GITHUB_LIGHT, styleThemeSetting == StyleTheme_GitHubLight);
+	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_DARK, styleThemeSetting == StyleTheme_GruvboxDark);
+	CheckCmd(hmenu, IDM_STYLE_PINE_DARK, styleThemeSetting == StyleTheme_PineDark);
 
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
@@ -4316,11 +4326,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		break;
 
 	case IDM_STYLE_SOLARIZED_LIGHT:
-	case IDM_STYLE_TANGO_WARM_DARK:
-	case IDM_STYLE_GRUVBOX_DARK:
+	case IDM_STYLE_PINE_LIGHT:
 	case IDM_STYLE_GRUVBOX_LIGHT:
 	case IDM_STYLE_ONE_DARK:
-	case IDM_STYLE_GITHUB_LIGHT:
+	case IDM_STYLE_GRUVBOX_DARK:
+	case IDM_STYLE_PINE_DARK:
 		ApplyStyleTheme(hwnd, StyleTheme_SolarizedLight + LOWORD(wParam) - IDM_STYLE_SOLARIZED_LIGHT);
 		break;
 
@@ -6993,7 +7003,8 @@ void FindIniFile() noexcept {
 		}
 		constexpr LPCWSTR files[] = {
 			L"Notepad4.ini", L"Notepad4 DarkTheme.ini", L"Notepad4 Solarized Light.ini",
-			L"Notepad4 Tango Warm Dark.ini", L"Notepad4 Gruvbox Dark.ini", L"Notepad4 Gruvbox Light.ini"
+			L"Notepad4 Pine Light.ini", L"Notepad4 Gruvbox Light.ini",
+			L"Notepad4 One Dark.ini", L"Notepad4 Gruvbox Dark.ini", L"Notepad4 Pine Dark.ini"
 		};
 		for (LPCWSTR name : files) {
 			WCHAR target[MAX_PATH]{};

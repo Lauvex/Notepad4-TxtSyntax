@@ -26,12 +26,12 @@ enum {
 	StyleTheme_Default = StyleTheme_Light,
 	StyleTheme_Dark = 1,
 	StyleTheme_SolarizedLight = 2,
-	StyleTheme_TangoWarmDark = 3,
-	StyleTheme_GruvboxDark = 4,
-	StyleTheme_GruvboxLight = 5,
-	StyleTheme_OneDark = 6,
-	StyleTheme_GitHubLight = 7,
-	StyleTheme_Max = StyleTheme_GitHubLight,
+	StyleTheme_PineLight = 3,
+	StyleTheme_GruvboxLight = 4,
+	StyleTheme_OneDark = 5,
+	StyleTheme_GruvboxDark = 6,
+	StyleTheme_PineDark = 7,
+	StyleTheme_Max = StyleTheme_PineDark,
 	StyleTheme_AppDefault = StyleTheme_System,
 };
 

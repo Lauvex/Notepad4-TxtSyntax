@@ -28,6 +28,8 @@ https://github.com/zufuliu/notepad4-test/tree/main/darkmode
 #include "Notepad4.h"
 #include "Dialogs.h"
 #include "Styles.h"
+#include <algorithm>
+#include "Personal/Theme/PersonalThemes.h"
 
 extern HWND hwndMain;
 extern HWND hwndEdit;
@@ -350,6 +352,11 @@ struct UAHMEASUREMENUITEM {
 	UAHMENUITEM umi;
 };
 
+void FillSolidRect(HDC hdc, const RECT &rc, COLORREF color) noexcept {
+	SetDCBrushColor(hdc, color);
+	FillRect(hdc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+}
+
 void paintMenuBar(HWND hwnd, HDC hdc) noexcept {
 	// get the menubar rect
 	MENUBARINFO mbi{};
@@ -365,7 +372,12 @@ void paintMenuBar(HWND hwnd, HDC hdc) noexcept {
 
 	rcBar.top -= 1;
 
-	FillRect(hdc, &rcBar, GetDarkBrush(DarkBrush_BackgroundBrush));
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	if (shell.active) {
+		FillSolidRect(hdc, rcBar, shell.chromeBack);
+	} else {
+		FillRect(hdc, &rcBar, GetDarkBrush(DarkBrush_BackgroundBrush));
+	}
 }
 
 void paintMenuBarItems(UAHDRAWMENUITEM& UDMI, HTHEME hTheme) noexcept {
@@ -408,20 +420,33 @@ void paintMenuBarItems(UAHDRAWMENUITEM& UDMI, HTHEME hTheme) noexcept {
 		dwFlags |= DT_HIDEPREFIX;
 	}
 
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
 	switch (iBackgroundStateId) {
 	case MBI_NORMAL:
 	case MBI_DISABLED:
-		FillRect(UDMI.um.hdc, &UDMI.dis.rcItem, GetDarkBrush(DarkBrush_BackgroundBrush));
+		if (shell.active) {
+			FillSolidRect(UDMI.um.hdc, UDMI.dis.rcItem, shell.chromeBack);
+		} else {
+			FillRect(UDMI.um.hdc, &UDMI.dis.rcItem, GetDarkBrush(DarkBrush_BackgroundBrush));
+		}
 		break;
 
 	case MBI_HOT:
 	case MBI_DISABLEDHOT:
-		FillRect(UDMI.um.hdc, &UDMI.dis.rcItem, GetDarkBrush(DarkBrush_HotBackgroundBrush));
+		if (shell.active) {
+			FillSolidRect(UDMI.um.hdc, UDMI.dis.rcItem, shell.chromeHot);
+		} else {
+			FillRect(UDMI.um.hdc, &UDMI.dis.rcItem, GetDarkBrush(DarkBrush_HotBackgroundBrush));
+		}
 		break;
 
 	case MBI_PUSHED:
 	case MBI_DISABLEDPUSHED:
-		FillRect(UDMI.um.hdc, &UDMI.dis.rcItem, GetDarkBrush(DarkBrush_CtrlBackgroundBrush));
+		if (shell.active) {
+			FillSolidRect(UDMI.um.hdc, UDMI.dis.rcItem, shell.chromePressed);
+		} else {
+			FillRect(UDMI.um.hdc, &UDMI.dis.rcItem, GetDarkBrush(DarkBrush_CtrlBackgroundBrush));
+		}
 		break;
 
 	default:
@@ -436,13 +461,13 @@ void paintMenuBarItems(UAHDRAWMENUITEM& UDMI, HTHEME hTheme) noexcept {
 	case MBI_NORMAL:
 	case MBI_HOT:
 	case MBI_PUSHED:
-		dttopts.crText = DarkColor_TextColor;
+		dttopts.crText = shell.active ? shell.chromeText : DarkColor_TextColor;
 		break;
 
 	case MBI_DISABLED:
 	case MBI_DISABLEDHOT:
 	case MBI_DISABLEDPUSHED:
-		dttopts.crText = DarkColor_DisabledTextColor;
+		dttopts.crText = shell.active ? shell.chromeDisabledText : DarkColor_DisabledTextColor;
 		break;
 
 	default:
@@ -455,7 +480,7 @@ void paintMenuBarItems(UAHDRAWMENUITEM& UDMI, HTHEME hTheme) noexcept {
 }
 
 LRESULT DarkMode_DrawUAHMenu(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept {
-	if (DarkMode_IsActive()) {
+	if (DarkMode_IsActive() || PersonalTheme_ShellColors().active) {
 		if (umsg == WM_UAHDRAWMENU) {
 			auto* pUDM = AsPointer<UAHMENU *>(lParam);
 			paintMenuBar(hwnd, pUDM->hdc);
@@ -474,7 +499,8 @@ LRESULT DarkMode_DrawUAHMenu(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 }
 
 void DarkMode_DrawUAHMenuNCBottomLine(HWND hwnd) noexcept {
-	if (!DarkMode_IsActive()) {
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	if (!DarkMode_IsActive() && !shell.active) {
 		return;
 	}
 	MENUBARINFO mbi{};
@@ -498,7 +524,11 @@ void DarkMode_DrawUAHMenuNCBottomLine(HWND hwnd) noexcept {
 	rcAnnoyingLine.top--;
 
 	HDC hdc = GetWindowDC(hwnd);
-	FillRect(hdc, &rcAnnoyingLine, GetDarkBrush(DarkBrush_BackgroundBrush));
+	if (shell.active) {
+		FillSolidRect(hdc, rcAnnoyingLine, shell.chromeBack);
+	} else {
+		FillRect(hdc, &rcAnnoyingLine, GetDarkBrush(DarkBrush_BackgroundBrush));
+	}
 	ReleaseDC(hwnd, hdc);
 }
 
@@ -840,13 +870,26 @@ void paintStatusBar(HWND hwnd, HDC hdc, RECT &rcClient) noexcept {
 
 	SendMessage(hwnd, SB_GETBORDERS, 0, AsInteger<LPARAM>(&borders));
 
-	const auto oldPen = SelectPen(hdc, GetDarkPen(DarkPen_EdgePen));
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	HPEN oldPen = nullptr;
+	if (shell.active) {
+		oldPen = SelectPen(hdc, static_cast<HPEN>(GetStockObject(DC_PEN)));
+		SetDCPenColor(hdc, shell.chromeBorder);
+	} else {
+		oldPen = SelectPen(hdc, GetDarkPen(DarkPen_EdgePen));
+	}
 	const auto hFont = GetWindowFont(hwnd);
 	const auto hOldFont = SelectFont(hdc, hFont);
 
 	SetBkMode(hdc, TRANSPARENT);
-	SetTextColor(hdc, DarkColor_TextColor);
-	FillRect(hdc, &rcClient, GetDarkBrush(DarkBrush_BackgroundBrush));
+	SetTextColor(hdc, shell.active ? shell.chromeText : DarkColor_TextColor);
+	if (shell.active) {
+		FillSolidRect(hdc, rcClient, shell.chromeBack);
+		const POINT topEdge[] = { { rcClient.left, rcClient.top }, { rcClient.right, rcClient.top } };
+		Polyline(hdc, topEdge, COUNTOF(topEdge));
+	} else {
+		FillRect(hdc, &rcClient, GetDarkBrush(DarkBrush_BackgroundBrush));
+	}
 
 	const bool hasSizeGrip = !IsZoomed(hwndMain);
 	const bool isSimple = SendMessage(hwnd, SB_ISSIMPLE, 0, 0) != FALSE;
@@ -944,29 +987,36 @@ LRESULT CALLBACK StatusBarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM l
 		RemoveWindowSubclass(hwnd, StatusBarSubclass, uIdSubclass);
 		paint->releaseBuffer();
 		NP2HeapFree(paint);
-	} else if (DarkMode_IsActive()) {
-		switch (umsg) {
-		case WM_ERASEBKGND: {
-			RECT rc{};
-			GetClientRect(hwnd, &rc);
-			FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_BackgroundBrush));
-			return TRUE;
-		}
-
-		case WM_PAINT: {
-			PAINTSTRUCT ps{};
-			RECT rcClient{};
-			HDC hdc = BeginPaint(hwnd, &ps);
-			if (paint->BeginPaint(hwnd, hdc, ps, rcClient)) {
-				paintStatusBar(hwnd, paint->hMemDC, rcClient);
-				paint->EndPaint(hdc, ps);
+	} else {
+		const PersonalShellColors shell = PersonalTheme_ShellColors();
+		if (DarkMode_IsActive() || shell.active) {
+			switch (umsg) {
+			case WM_ERASEBKGND: {
+				RECT rc{};
+				GetClientRect(hwnd, &rc);
+				if (shell.active) {
+					FillSolidRect(AsPointer<HDC>(wParam), rc, shell.chromeBack);
+				} else {
+					FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_BackgroundBrush));
+				}
+				return TRUE;
 			}
-			EndPaint(hwnd, &ps);
-			return 0;
-		}
 
-		default:
-			break;
+			case WM_PAINT: {
+				PAINTSTRUCT ps{};
+				RECT rcClient{};
+				HDC hdc = BeginPaint(hwnd, &ps);
+				if (paint->BeginPaint(hwnd, hdc, ps, rcClient)) {
+					paintStatusBar(hwnd, paint->hMemDC, rcClient);
+					paint->EndPaint(hdc, ps);
+				}
+				EndPaint(hwnd, &ps);
+				return 0;
+			}
+
+			default:
+				break;
+			}
 		}
 	}
 	return DefSubclassProc(hwnd, umsg, wParam, lParam);
@@ -1010,25 +1060,44 @@ LRESULT CALLBACK RebarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 	UNREFERENCED_PARAMETER(dwRefData);
 	if (umsg == WM_NCDESTROY) {
 		RemoveWindowSubclass(hwnd, RebarSubclass, uIdSubclass);
-	} else if (umsg == WM_ERASEBKGND && DarkMode_IsActive()) {
-		RECT rc{};
-		GetClientRect(hwnd, &rc);
-		FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
-		return TRUE;
+	} else if (umsg == WM_ERASEBKGND) {
+		const PersonalShellColors shell = PersonalTheme_ShellColors();
+		if (DarkMode_IsActive() || shell.active) {
+			RECT rc{};
+			GetClientRect(hwnd, &rc);
+			if (shell.active) {
+				FillSolidRect(AsPointer<HDC>(wParam), rc, shell.chromeBack);
+			} else {
+				FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
+			}
+			return TRUE;
+		}
 	}
 	return DefSubclassProc(hwnd, umsg, wParam, lParam);
 }
 
 LRESULT prePaintToolbarItem(LPNMTBCUSTOMDRAW lptbcd) noexcept {
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
 	// Set colors
-	lptbcd->hbrMonoDither = GetDarkBrush(DarkBrush_BackgroundBrush);
-	lptbcd->hbrLines = GetDarkBrush(DarkBrush_EdgeBrush);
-	lptbcd->hpenLines = GetDarkPen(DarkPen_EdgePen);
-	lptbcd->clrText = DarkColor_DarkerTextColor;
-	lptbcd->clrTextHighlight = DarkColor_TextColor;
-	lptbcd->clrBtnFace = DarkColor_BackgroundColor;
-	lptbcd->clrBtnHighlight = DarkColor_CtrlBackgroundColor;
-	lptbcd->clrHighlightHotTrack = DarkColor_HotBackgroundColor;
+	if (shell.active) {
+		lptbcd->hbrMonoDither = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+		lptbcd->hbrLines = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+		lptbcd->hpenLines = static_cast<HPEN>(GetStockObject(DC_PEN));
+		lptbcd->clrText = shell.chromeText;
+		lptbcd->clrTextHighlight = shell.chromeText;
+		lptbcd->clrBtnFace = shell.chromeBack;
+		lptbcd->clrBtnHighlight = shell.chromePressed;
+		lptbcd->clrHighlightHotTrack = shell.chromeHot;
+	} else {
+		lptbcd->hbrMonoDither = GetDarkBrush(DarkBrush_BackgroundBrush);
+		lptbcd->hbrLines = GetDarkBrush(DarkBrush_EdgeBrush);
+		lptbcd->hpenLines = GetDarkPen(DarkPen_EdgePen);
+		lptbcd->clrText = DarkColor_DarkerTextColor;
+		lptbcd->clrTextHighlight = DarkColor_TextColor;
+		lptbcd->clrBtnFace = DarkColor_BackgroundColor;
+		lptbcd->clrBtnHighlight = DarkColor_CtrlBackgroundColor;
+		lptbcd->clrHighlightHotTrack = DarkColor_HotBackgroundColor;
+	}
 	lptbcd->nStringBkMode = TRANSPARENT;
 	lptbcd->nHLStringBkMode = TRANSPARENT;
 
@@ -1055,13 +1124,22 @@ LRESULT prePaintToolbarItem(LPNMTBCUSTOMDRAW lptbcd) noexcept {
 
 	// Paint part
 	if (isHot || isChecked) { // hot must have higher priority to overwrite checked state
-		HPEN pen = isHot ? GetDarkPen(DarkPen_HotEdgePen) : GetDarkPen(DarkPen_EdgePen);
-		HBRUSH brush = isHot ? GetDarkBrush(DarkBrush_HotBackgroundBrush) : GetDarkBrush(DarkBrush_CtrlBackgroundBrush);
+		HDC hdc = lptbcd->nmcd.hdc;
+		HPEN pen = nullptr;
+		HBRUSH brush = nullptr;
+		if (shell.active) {
+			pen = static_cast<HPEN>(GetStockObject(DC_PEN));
+			brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+			SetDCPenColor(hdc, shell.chromeBorder);
+			SetDCBrushColor(hdc, isHot ? shell.chromeHot : shell.chromePressed);
+		} else {
+			pen = isHot ? GetDarkPen(DarkPen_HotEdgePen) : GetDarkPen(DarkPen_EdgePen);
+			brush = isHot ? GetDarkBrush(DarkBrush_HotBackgroundBrush) : GetDarkBrush(DarkBrush_CtrlBackgroundBrush);
+		}
 		constexpr UINT maskHot = ~static_cast<UINT>(CDIS_CHECKED | CDIS_HOT); // clears states to use custom highlight;
 		constexpr UINT maskChecked = ~static_cast<UINT>(CDIS_CHECKED); // clears state to use custom highlight
 		lptbcd->nmcd.uItemState &= (isHot ? maskHot : maskChecked);
 
-		HDC hdc = lptbcd->nmcd.hdc;
 		if (!isIcon) {
 			FillRect(hdc, &rcItem, brush);
 		} else {
@@ -1103,8 +1181,9 @@ LRESULT postPaintToolbarItem(const NMTBCUSTOMDRAW *lptbcd) noexcept {
 	rcArrow.bottom -= MulDiv(3, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI);
 
 	HDC hdc = lptbcd->nmcd.hdc;
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
 	SetBkMode(hdc, TRANSPARENT);
-	SetTextColor(hdc, DarkColor_TextColor);
+	SetTextColor(hdc, shell.active ? shell.chromeText : DarkColor_TextColor);
 
 	HFONT hFont = GetWindowFont(hwnd);
 	HFONT hOldFont = SelectFont(hdc, hFont);
@@ -1119,15 +1198,24 @@ LRESULT postPaintToolbarItem(const NMTBCUSTOMDRAW *lptbcd) noexcept {
 }
 
 COLORREF DarkMode_GetRebarBackColor() noexcept {
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	if (shell.active) {
+		return shell.chromeBack;
+	}
 	return DarkMode_IsActive()? static_cast<COLORREF>(DarkColor_DlgBackgroundColor) : GetSysColor(COLOR_3DFACE);
 }
 
 LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept {
-	if (DarkMode_IsActive()) {
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	if (DarkMode_IsActive() || shell.active) {
 		auto * const lptbcd = AsPointer<LPNMTBCUSTOMDRAW>(lParam);
 		switch (lptbcd->nmcd.dwDrawStage) {
 		case CDDS_PREPAINT:
-			FillRect(lptbcd->nmcd.hdc, &lptbcd->nmcd.rc, GetDarkBrush(DarkBrush_BackgroundBrush));
+			if (shell.active) {
+				FillSolidRect(lptbcd->nmcd.hdc, lptbcd->nmcd.rc, shell.chromeBack);
+			} else {
+				FillRect(lptbcd->nmcd.hdc, &lptbcd->nmcd.rc, GetDarkBrush(DarkBrush_BackgroundBrush));
+			}
 			return CDRF_NOTIFYITEMDRAW | CDRF_NOTIFYPOSTPAINT;
 
 		case CDDS_ITEMPREPAINT:
@@ -1626,6 +1714,25 @@ void DarkMode_SetDarkTitleBar(HWND hwnd, BOOL dark) noexcept {
 			fnSetWindowCompositionAttribute(hwnd, &data);
 		}
 	}
+	if (hwnd == hwndMain && DarkMode_IsWindows11()) {
+		using DwmSetWindowAttributeFn = HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD) noexcept;
+		static DwmSetWindowAttributeFn fnDwmSetAttr = []() noexcept -> DwmSetWindowAttributeFn {
+			if (HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+				return reinterpret_cast<DwmSetWindowAttributeFn>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
+			}
+			return nullptr;
+		}();
+		if (fnDwmSetAttr) {
+			constexpr DWORD kDwmwaCaptionColor = 35;
+			constexpr DWORD kDwmwaTextColor = 36;
+			constexpr COLORREF kDwmwaColorDefault = 0xFFFFFFFFu;
+			const PersonalShellColors shell = PersonalTheme_ShellColors();
+			const COLORREF caption = shell.active ? shell.captionBack : kDwmwaColorDefault;
+			const COLORREF text = shell.active ? shell.captionText : kDwmwaColorDefault;
+			fnDwmSetAttr(hwnd, kDwmwaCaptionColor, &caption, sizeof(caption));
+			fnDwmSetAttr(hwnd, kDwmwaTextColor, &text, sizeof(text));
+		}
+	}
 	if (!DarkMode_IsWindows11()) {
 		// flash the window to fix title bar paint on Win10
 		SendMessage(hwnd, WM_NCACTIVATE, FALSE, 0);
@@ -1696,18 +1803,25 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 }
 
 void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndReBar, HWND hwndStatus) noexcept {
-	if (DarkMode_IsActive()) {
-		SetWindowSubclass(hwndReBar, RebarSubclass, 0, 0);
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	if (DarkMode_IsActive() || shell.active) {
+		DWORD_PTR refData = 0;
+		if (!GetWindowSubclass(hwndReBar, RebarSubclass, 0, &refData)) {
+			SetWindowSubclass(hwndReBar, RebarSubclass, 0, 0);
+		}
 		COLORSCHEME scheme{};
 		scheme.dwSize = sizeof(COLORSCHEME);
-		scheme.clrBtnHighlight = DarkColor_BackgroundColor;
-		scheme.clrBtnShadow = DarkColor_BackgroundColor;
+		const COLORREF chromeBack = shell.active ? shell.chromeBack : static_cast<COLORREF>(DarkColor_BackgroundColor);
+		scheme.clrBtnHighlight = chromeBack;
+		scheme.clrBtnShadow = chromeBack;
 		SendMessage(hwndToolbar, TB_SETCOLORSCHEME, 0, AsInteger<LPARAM>(&scheme));
 		if (auto hwndCtrl = SendMessage(hwndToolbar, TB_GETTOOLTIPS, 0, 0)) {
-			SetWindowTheme(AsPointer<HWND>(hwndCtrl), L"DarkMode_Explorer", nullptr);
+			SetWindowTheme(AsPointer<HWND>(hwndCtrl), DarkMode_IsActive() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 		}
-		auto * const paint = static_cast<BufferedPaint *>(NP2HeapAlloc(sizeof(BufferedPaint)));
-		SetWindowSubclass(hwndStatus, StatusBarSubclass, 0, AsInteger<DWORD_PTR>(paint));
+		if (!GetWindowSubclass(hwndStatus, StatusBarSubclass, 0, &refData)) {
+			auto * const paint = static_cast<BufferedPaint *>(NP2HeapAlloc(sizeof(BufferedPaint)));
+			SetWindowSubclass(hwndStatus, StatusBarSubclass, 0, AsInteger<DWORD_PTR>(paint));
+		}
 	}
 }
 
@@ -1775,4 +1889,336 @@ void DarkMode_InitFileListView(HWND hwndLV) noexcept {
 	lvc.mask = LVCF_FMT | LVCF_TEXT;
 	lvc.fmt = LVCFMT_LEFT;
 	ListView_InsertColumn(hwndLV, 0, &lvc);
+}
+
+namespace { // Main Editor Themed ScrollBars
+
+struct EditScrollBarState {
+	int hotBar = 0;       // 0, SB_VERT, SB_HORZ
+	int dragBar = 0;      // 0, SB_VERT, SB_HORZ
+	int dragOffset = 0;   // cursor offset inside thumb
+	int dragTrackStart = 0;
+	int dragTrackSpan = 0;
+	int dragThumbSpan = 0;
+	int dragMinPos = 0;
+	int dragMaxScrollPos = 0;
+	bool trackingLeave = false;
+};
+
+struct EditScrollGeom {
+	bool visible = false;
+	bool enabled = false;
+	RECT bar{};
+	RECT arrowStart{};
+	RECT arrowEnd{};
+	RECT track{};
+	RECT thumb{};
+	int thumbStart = 0;
+	int thumbEnd = 0;
+};
+
+EditScrollGeom getEditScrollGeom(HWND hwnd, LONG objId, const RECT &rcWin, bool vertical) noexcept {
+	EditScrollGeom g{};
+	SCROLLBARINFO sbi{};
+	sbi.cbSize = sizeof(sbi);
+	if (!GetScrollBarInfo(hwnd, objId, &sbi)) {
+		return g;
+	}
+	if (sbi.rgstate[0] & (STATE_SYSTEM_INVISIBLE | STATE_SYSTEM_OFFSCREEN)) {
+		return g;
+	}
+	if (sbi.rcScrollBar.right <= sbi.rcScrollBar.left || sbi.rcScrollBar.bottom <= sbi.rcScrollBar.top) {
+		return g;
+	}
+	g.visible = true;
+	g.enabled = !(sbi.rgstate[0] & STATE_SYSTEM_UNAVAILABLE);
+	g.bar = sbi.rcScrollBar;
+	OffsetRect(&g.bar, -rcWin.left, -rcWin.top);
+	const int btn = sbi.dxyLineButton;
+	if (vertical) {
+		g.arrowStart = { g.bar.left, g.bar.top, g.bar.right, g.bar.top + btn };
+		g.arrowEnd = { g.bar.left, g.bar.bottom - btn, g.bar.right, g.bar.bottom };
+		g.track = { g.bar.left, g.bar.top + btn, g.bar.right, g.bar.bottom - btn };
+		g.thumbStart = sbi.xyThumbTop;
+		g.thumbEnd = sbi.xyThumbBottom;
+		g.thumb = { g.bar.left, g.bar.top + g.thumbStart, g.bar.right, g.bar.top + g.thumbEnd };
+	} else {
+		g.arrowStart = { g.bar.left, g.bar.top, g.bar.left + btn, g.bar.bottom };
+		g.arrowEnd = { g.bar.right - btn, g.bar.top, g.bar.right, g.bar.bottom };
+		g.track = { g.bar.left + btn, g.bar.top, g.bar.right - btn, g.bar.bottom };
+		g.thumbStart = sbi.xyThumbTop;
+		g.thumbEnd = sbi.xyThumbBottom;
+		g.thumb = { g.bar.left + g.thumbStart, g.bar.top, g.bar.left + g.thumbEnd, g.bar.bottom };
+	}
+	return g;
+}
+
+void drawScrollArrow(HDC hdc, const RECT &rc, int dir, COLORREF color) noexcept {
+	// dir: 0=up, 1=down, 2=left, 3=right
+	const int cx = (rc.left + rc.right) / 2;
+	const int cy = (rc.top + rc.bottom) / 2;
+	const int half = std::max(2, std::min<int>(rc.right - rc.left, rc.bottom - rc.top) / 5);
+	const int h = std::max(2, half - 1);
+	POINT pts[3]{};
+	switch (dir) {
+	case 0: pts[0] = { cx, cy - h }; pts[1] = { cx - half, cy + h }; pts[2] = { cx + half, cy + h }; break;
+	case 1: pts[0] = { cx, cy + h }; pts[1] = { cx - half, cy - h }; pts[2] = { cx + half, cy - h }; break;
+	case 2: pts[0] = { cx - h, cy }; pts[1] = { cx + h, cy - half }; pts[2] = { cx + h, cy + half }; break;
+	default: pts[0] = { cx + h, cy }; pts[1] = { cx - h, cy - half }; pts[2] = { cx - h, cy + half }; break;
+	}
+	const HPEN oldPen = SelectPen(hdc, static_cast<HPEN>(GetStockObject(NULL_PEN)));
+	const HBRUSH oldBrush = SelectBrush(hdc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+	SetDCBrushColor(hdc, color);
+	Polygon(hdc, pts, 3);
+	SelectBrush(hdc, oldBrush);
+	SelectPen(hdc, oldPen);
+}
+
+void paintSingleScrollBar(HDC hdc, const EditScrollGeom &g, const PersonalShellColors &shell, bool dark, bool vertical, bool hot, bool dragging, int dpi) noexcept {
+	if (!g.visible) {
+		return;
+	}
+	FillSolidRect(hdc, g.bar, shell.chromeBack);
+	// 内侧 1px 柔和分隔线
+	if (vertical) {
+		const RECT line{ g.bar.left, g.bar.top, g.bar.left + 1, g.bar.bottom };
+		FillSolidRect(hdc, line, shell.chromeBorder);
+	} else {
+		const RECT line{ g.bar.left, g.bar.top, g.bar.right, g.bar.top + 1 };
+		FillSolidRect(hdc, line, shell.chromeBorder);
+	}
+
+	const COLORREF arrowColor = g.enabled
+		? Chrome_MixColor(shell.chromeBack, shell.chromeText, (hot || dragging) ? 75 : 38)
+		: Chrome_MixColor(shell.chromeBack, shell.chromeText, 18);
+	drawScrollArrow(hdc, g.arrowStart, vertical ? 0 : 2, arrowColor);
+	drawScrollArrow(hdc, g.arrowEnd, vertical ? 1 : 3, arrowColor);
+
+	if (!g.enabled || g.thumbEnd <= g.thumbStart) {
+		return;
+	}
+
+	const int pad = std::max(2, MulDiv(3, dpi, USER_DEFAULT_SCREEN_DPI));
+	RECT rcThumb = g.thumb;
+	if (vertical) {
+		rcThumb.left += pad + 1;
+		rcThumb.right -= pad;
+	} else {
+		rcThumb.top += pad + 1;
+		rcThumb.bottom -= pad;
+	}
+	if (rcThumb.right <= rcThumb.left || rcThumb.bottom <= rcThumb.top) {
+		return;
+	}
+
+	const int pct = dragging ? (dark ? 64 : 58) : hot ? (dark ? 48 : 44) : (dark ? 30 : 28);
+	const COLORREF thumbColor = Chrome_MixColor(shell.chromeBack, shell.chromeText, pct);
+	const int roundness = std::min<int>(rcThumb.right - rcThumb.left, rcThumb.bottom - rcThumb.top);
+	const HPEN oldPen = SelectPen(hdc, static_cast<HPEN>(GetStockObject(NULL_PEN)));
+	const HBRUSH oldBrush = SelectBrush(hdc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+	SetDCBrushColor(hdc, thumbColor);
+	RoundRect(hdc, rcThumb.left, rcThumb.top, rcThumb.right, rcThumb.bottom, roundness, roundness);
+	SelectBrush(hdc, oldBrush);
+	SelectPen(hdc, oldPen);
+}
+
+void paintEditScrollBars(HWND hwnd, int hotBar, int dragBar) noexcept {
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	if (!shell.active) {
+		return;
+	}
+	RECT rcWin{};
+	if (!GetWindowRect(hwnd, &rcWin)) {
+		return;
+	}
+	const EditScrollGeom gv = getEditScrollGeom(hwnd, OBJID_VSCROLL, rcWin, true);
+	const EditScrollGeom gh = getEditScrollGeom(hwnd, OBJID_HSCROLL, rcWin, false);
+	if (!gv.visible && !gh.visible) {
+		return;
+	}
+	HDC hdc = GetWindowDC(hwnd);
+	if (!hdc) {
+		return;
+	}
+	const bool dark = PersonalTheme_IsDark();
+	const int dpi = static_cast<int>(g_uCurrentDPI ? g_uCurrentDPI : USER_DEFAULT_SCREEN_DPI);
+	paintSingleScrollBar(hdc, gv, shell, dark, true, hotBar == SB_VERT, dragBar == SB_VERT, dpi);
+	paintSingleScrollBar(hdc, gh, shell, dark, false, hotBar == SB_HORZ, dragBar == SB_HORZ, dpi);
+	if (gv.visible && gh.visible) {
+		const RECT rcCorner{ gv.bar.left, gh.bar.top, gv.bar.right, gh.bar.bottom };
+		FillSolidRect(hdc, rcCorner, shell.chromeBack);
+	}
+	ReleaseDC(hwnd, hdc);
+}
+
+LRESULT CALLBACK EditScrollBarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept {
+	auto * const state = AsPointer<EditScrollBarState *>(dwRefData);
+	if (umsg == WM_NCDESTROY) {
+		RemoveWindowSubclass(hwnd, EditScrollBarSubclass, uIdSubclass);
+		NP2HeapFree(state);
+		return DefSubclassProc(hwnd, umsg, wParam, lParam);
+	}
+
+	const PersonalShellColors shell = PersonalTheme_ShellColors();
+	if (!shell.active) {
+		if (state->dragBar) {
+			state->dragBar = 0;
+			ReleaseCapture();
+		}
+		state->hotBar = 0;
+		state->trackingLeave = false;
+		return DefSubclassProc(hwnd, umsg, wParam, lParam);
+	}
+
+	switch (umsg) {
+	case WM_NCPAINT:
+		paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+		return 0;
+
+	case WM_NCMOUSEMOVE: {
+		const int bar = (wParam == HTVSCROLL) ? SB_VERT : (wParam == HTHSCROLL) ? SB_HORZ : 0;
+		if (bar != 0 && !state->trackingLeave) {
+			TRACKMOUSEEVENT tme{ sizeof(tme), TME_NONCLIENT | TME_LEAVE, hwnd, 0 };
+			state->trackingLeave = TrackMouseEvent(&tme) != FALSE;
+		}
+		if (bar != state->hotBar) {
+			state->hotBar = bar;
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+		}
+		if (bar != 0) {
+			return 0;
+		}
+		break;
+	}
+
+	case WM_NCMOUSELEAVE:
+		state->trackingLeave = false;
+		if (state->hotBar != 0) {
+			state->hotBar = 0;
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+		}
+		break;
+
+	case WM_NCLBUTTONDOWN:
+	case WM_NCLBUTTONDBLCLK: {
+		const int bar = (wParam == HTVSCROLL) ? SB_VERT : (wParam == HTHSCROLL) ? SB_HORZ : 0;
+		if (bar == 0) {
+			break;
+		}
+		const bool vertical = (bar == SB_VERT);
+		RECT rcWin{};
+		GetWindowRect(hwnd, &rcWin);
+		const EditScrollGeom g = getEditScrollGeom(hwnd, vertical ? OBJID_VSCROLL : OBJID_HSCROLL, rcWin, vertical);
+		if (!g.visible || !g.enabled) {
+			return 0;
+		}
+		POINT pt{ GET_X_LPARAM(lParam) - rcWin.left, GET_Y_LPARAM(lParam) - rcWin.top };
+		const UINT scrollMsg = vertical ? WM_VSCROLL : WM_HSCROLL;
+		if (PtInRect(&g.arrowStart, pt)) {
+			SendMessage(hwnd, scrollMsg, SB_LINEUP, 0);
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+			return 0;
+		}
+		if (PtInRect(&g.arrowEnd, pt)) {
+			SendMessage(hwnd, scrollMsg, SB_LINEDOWN, 0);
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+			return 0;
+		}
+		if (g.thumbEnd > g.thumbStart && PtInRect(&g.thumb, pt)) {
+			SCROLLINFO si{ sizeof(si), SIF_RANGE | SIF_PAGE | SIF_POS };
+			if (!GetScrollInfo(hwnd, bar, &si)) {
+				return 0;
+			}
+			const int maxScrollPos = std::max(si.nMin, si.nMax - static_cast<int>(si.nPage) + 1);
+			if (maxScrollPos <= si.nMin) {
+				return 0;
+			}
+			state->dragBar = bar;
+			state->dragTrackStart = vertical ? g.track.top : g.track.left;
+			state->dragTrackSpan = vertical ? (g.track.bottom - g.track.top) : (g.track.right - g.track.left);
+			state->dragThumbSpan = g.thumbEnd - g.thumbStart;
+			state->dragMinPos = si.nMin;
+			state->dragMaxScrollPos = maxScrollPos;
+			state->dragOffset = (vertical ? pt.y : pt.x) - (vertical ? g.thumb.top : g.thumb.left);
+			SetCapture(hwnd);
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+			return 0;
+		}
+		if (PtInRect(&g.track, pt)) {
+			const bool before = vertical ? (pt.y < g.thumb.top) : (pt.x < g.thumb.left);
+			SendMessage(hwnd, scrollMsg, before ? SB_PAGEUP : SB_PAGEDOWN, 0);
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+			return 0;
+		}
+		return 0;
+	}
+
+	case WM_MOUSEMOVE:
+		if (state->dragBar != 0) {
+			const bool vertical = (state->dragBar == SB_VERT);
+			RECT rcWin{};
+			GetWindowRect(hwnd, &rcWin);
+			POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+			ClientToScreen(hwnd, &pt);
+			const int coord = (vertical ? (pt.y - rcWin.top) : (pt.x - rcWin.left)) - state->dragOffset;
+			const int avail = state->dragTrackSpan - state->dragThumbSpan;
+			int target = state->dragMinPos;
+			if (avail > 0) {
+				const int delta = std::clamp(coord - state->dragTrackStart, 0, avail);
+				target = state->dragMinPos + static_cast<int>(
+					(static_cast<long long>(delta) * (state->dragMaxScrollPos - state->dragMinPos) + avail / 2) / avail);
+			}
+			// 2613 = SCI_SETFIRSTVISIBLELINE, 2397 = SCI_SETXOFFSET
+			SendMessage(hwnd, vertical ? 2613u : 2397u, static_cast<WPARAM>(target), 0);
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+			return 0;
+		}
+		break;
+
+	case WM_LBUTTONUP:
+	case WM_CAPTURECHANGED:
+		if (state->dragBar != 0) {
+			state->dragBar = 0;
+			if (umsg == WM_LBUTTONUP && GetCapture() == hwnd) {
+				ReleaseCapture();
+			}
+			paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+			if (umsg == WM_LBUTTONUP) {
+				return 0;
+			}
+		}
+		break;
+
+	case WM_PAINT:
+	case WM_VSCROLL:
+	case WM_HSCROLL:
+	case WM_MOUSEWHEEL:
+	case WM_MOUSEHWHEEL:
+	case WM_SIZE:
+	case WM_KEYDOWN: {
+		const LRESULT res = DefSubclassProc(hwnd, umsg, wParam, lParam);
+		paintEditScrollBars(hwnd, state->hotBar, state->dragBar);
+		return res;
+	}
+
+	default:
+		break;
+	}
+
+	return DefSubclassProc(hwnd, umsg, wParam, lParam);
+}
+
+}
+
+void DarkMode_AttachEditScrollBar(HWND hwnd) noexcept {
+	if (!hwnd) {
+		return;
+	}
+	DWORD_PTR refData = 0;
+	if (!GetWindowSubclass(hwnd, EditScrollBarSubclass, 0, &refData)) {
+		auto * const state = static_cast<EditScrollBarState *>(NP2HeapAlloc(sizeof(EditScrollBarState)));
+		if (state) {
+			SetWindowSubclass(hwnd, EditScrollBarSubclass, 0, AsInteger<DWORD_PTR>(state));
+		}
+	}
 }
