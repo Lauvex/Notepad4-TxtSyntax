@@ -32,7 +32,7 @@ static void TabBar_ButtonRects(const RECT &item, RECT &pin, RECT &close) noexcep
 }
 
 int TabBarLayout::HitTab(POINT point) const noexcept {
-	if (!visible || point.x < inset || point.y < 0 || point.y >= height || point.x >= overflow.left) return -1;
+	if (!visible || point.x < inset || point.y < 0 || point.y >= height || point.x >= TabClipRight()) return -1;
 	const int index = (point.x - inset) / width;
 	return index < visible ? first + index : -1;
 }

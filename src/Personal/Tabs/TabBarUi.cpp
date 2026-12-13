@@ -197,7 +197,7 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		dragSource = dragTarget = -1;
 		KillTimer(hwnd, animationTimer);
 		ReleaseCapture();
-		if (PtInRect(&client, point) && point.x < layout.overflow.left && to >= 0 && from != to
+		if (PtInRect(&client, point) && point.x < layout.TabClipRight() && to >= 0 && from != to
 			&& static_cast<size_t>(from) < g_host.workspace->documents.size() && static_cast<size_t>(to) < g_host.workspace->documents.size()) {
 			g_host.workspace->Reorder(from, to);
 			for (int index = std::min(from, to); index <= std::max(from, to); ++index) {
@@ -332,13 +332,13 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 			item.rcItem = layout.ItemRect(index);
 			OffsetRect(&item.rcItem, offset, 0);
 			RECT clip{};
-			const RECT viewport{0, 0, layout.overflow.left, layout.height};
+			const RECT viewport{0, 0, layout.TabClipRight(), layout.height};
 			if (IntersectRect(&clip, &item.rcItem, &viewport) && clip.right - clip.left > 2) {
 				TabBarUi_DrawItem(&item);
 			}
 		};
 		const int savedDC = SaveDC(dc);
-		IntersectClipRect(dc, 0, 0, layout.overflow.left, layout.height);
+		IntersectClipRect(dc, 0, 0, layout.TabClipRight(), layout.height);
 		const bool dragging = dragTarget >= 0 && static_cast<size_t>(dragSource) < g_host.workspace->documents.size();
 		for (int index = layout.first; index < layout.first + layout.visible; ++index) {
 			if (!dragging || index != dragSource) {

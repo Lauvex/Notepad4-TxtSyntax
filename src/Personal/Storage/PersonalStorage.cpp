@@ -701,8 +701,9 @@ void ApplyRestoredArchive(HWND dialog, ConfigManagerContext &context, LPCWSTR pa
 			L"无法恢复所选设置。请检查归档和配置目录的访问权限。"), title, MB_OK | MB_ICONERROR);
 		return;
 	}
-	const bool editor = (applied & ConfigArchive_EditorFile) != 0;
-	const bool themes = (applied & ~(ConfigArchive_EditorFile | ConfigArchive_MatepathFile)) != 0;
+	constexpr uint32_t EditorGroupMask = ConfigArchive_EditorFile | ConfigArchive_PersonalFile;
+	const bool editor = (applied & EditorGroupMask) != 0;
+	const bool themes = (applied & ~(EditorGroupMask | ConfigArchive_MatepathFile)) != 0;
 	if (editor || themes) context.applySettings(GetParent(dialog), editor, themes);
 	ApplyStorageDialogTheme(dialog);
 	context.limit = ConfigArchive_ReadBackupLimit();

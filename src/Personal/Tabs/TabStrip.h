@@ -11,6 +11,9 @@ struct TabBarLayout {
 		const int left = inset + (index - first) * width;
 		return {left, 0, left + width, height};
 	}
+	int TabClipRight() const noexcept {
+		return addButton.right > addButton.left ? addButton.left : overflow.left;
+	}
 	int HitTab(POINT point) const noexcept;
 };
 
