@@ -7,7 +7,7 @@ contain small integration hooks marked with `// Personal:`.
 | --- | --- |
 | `Tabs/` | Tab workspace, strip layout/painting, owner-drawn UI, tooltip/notice bar, tab session controller, inter-process open routing. |
 | `Settings/` | Menu layout, all-settings window, personal guide dialog, keyboard shortcut overview, Personal.ini schema, window size memory, reset logic. |
-| `Theme/` | Streamlined theme preset metadata and dark-mode query; `ThemeStyles.inl` holds personal default-style logic included by `Styles.cpp`. Dialog/menu dark mode is handled by upstream `DarkMode.cpp`. |
+| `Theme/` | Official 3 options + 6 full-window cohesive theme presets, high-contrast `PersonalShellColors` shell palettes, dark-mode query, and built-in fallback styles (`PersonalTheme_FallbackStyle`); `ThemeStyles.inl` holds personal default-style logic included by `Styles.cpp`. |
 | `Search/` | Borderless, resizable Global Search command palette with fuzzy matching, default recommendations, and keyboard-first navigation. |
 | `Storage/` | Three-layer architecture: `ConfigArchive.*` (archive codec, atomic writes, local versions), `WebDavClient.*` (headless thread-safe WinHTTP & Credential Manager), and `PersonalStorage.*` (UI dialogs with async channels). |
 | `Syntax/` | Legacy syntax override/binding compatibility; `StyleSyntax.inl` holds personal syntax-scheme integration included by `Styles.cpp`. |
@@ -24,6 +24,10 @@ contain small integration hooks marked with `// Personal:`.
 - `src/Styles.cpp` only includes the two Personal theme/syntax `.inl` modules
   (`ThemeStyles.inl` and `StyleSyntax.inl`) and keeps small font/color-picker
   hooks; the theme logic lives in `src/Personal/Theme/` and `src/Personal/Syntax/`.
+- `src/DarkMode.cpp` keeps upstream native dark mode for all dialogs and
+  scrollbars, and adds a lightweight main-window shell tinting layer
+  (`PersonalShellColors`: Win11 DWM caption, menu bar, rebar/toolbar, status
+  bar) for the 6 cohesive themes.
 - `src/Dialogs.cpp` only keeps the personal help-link hook and the message-box
   parent helper; the keyboard-shortcut overview lives in
   `src/Personal/Settings/KeyboardShortcuts.cpp`.

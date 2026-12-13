@@ -45,6 +45,7 @@ git tag personal-v26.12rXXXX-1
 以官方基线 `c86217e8`（`v26.12r6496`）为参照，发布前核查共享文件偏离：
 
 - `src/Notepad4.cpp` 为主要集成文件，已移除双轨自绘菜单/弹窗逻辑，统一回归上游原生 `DarkMode`。
+- `src/DarkMode.cpp` 保留上游原生深色模式用于全部二级对话框与编辑器滚动条，仅为主窗口叠加轻量化壳层染色层（`PersonalShellColors`：Win11 DWM 标题栏、菜单栏、Rebar/工具栏、状态栏）；`scintilla/` 无主题或滚动条侵入改动。
 - 次要结构例外：`src/Styles.cpp` 的个人主题样式加载通过 `src/Personal/Theme/ThemeStyles.inl` 隔离，个人方案覆盖逻辑通过 `src/Personal/Syntax/StyleSyntax.inl` 隔离；快捷键汇总窗口位于 `src/Personal/Settings/KeyboardShortcuts.cpp`；`locale/Locale.sln` 仅保留简体中文项目，恢复上游多语言时再同步。
 - 其他共享文件只允许钩子级改动；`resource.h` 当前只剩一行 include，`Notepad4.rc` 只剩个人菜单/快捷键钩子。
 - 新增/删除官方文件必须记录在接入清单中。
@@ -63,5 +64,5 @@ git tag personal-v26.12rXXXX-1
 
 | 日期 | 官方基线 | 个人默认分支 | 备注 |
 | --- | --- | --- | --- |
-| 2026-12-13 | `v26.12r6496`（`c86217e8`） | `personal/rebuild-v26.12r6496` | 同步上游 Scintilla 5.7.0 与 Win10/11 原生深色模式底座；完成 5 阶段全面重构（主题瘦身、标签重塑、命令面板全局搜索、设置/快捷键重塑、Storage 三层拆分与异步化）及全弹窗缩放/暗色滚动条适配，21/21 回归测试通过 |
+| 2026-12-14 | `v26.12r6496`（`c86217e8`） | `personal/rebuild-v26.12r6496` | 新增 6 套一体化全窗口主题（日光浅/松雾浅/复古浅/One Dark/复古暗/松影暗）及高对比度主窗口壳层染色；修复冷启动/恢复配置标题栏染色、One Dark/松影暗完整 86 节语法与缺文件兜底、TXT Syntax 行号边距、说明窗口加粗偏移与 239 项快捷键汇总；滚动条保持上游原生，21/21 回归测试通过 |
 | 2026-12-05 | `v26.10r6392`（`46405bb8`） | `personal/rebuild-v26.10r6392` | 当前基线；标签 UI/会话、个人资源、`Personal.ini` schema、设置窗口与默认配置产出已落地；`Notepad4.cpp` 仍有约 1086 行集成偏离；个人主题默认样式已迁入 `Personal/Theme/ThemeStyles.inl` |

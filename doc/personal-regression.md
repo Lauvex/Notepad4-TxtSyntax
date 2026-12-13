@@ -33,8 +33,18 @@ consistently (`21/21 PASSED, 0 FAILED`).
   status.
 - Backup: version size and archive file count.
 - Tabs: middle-click close, `Ctrl+Shift+T`, `+` button and double-click blank
-  area to create a new tab, single-tab auto-hide (`40830`), context menu (close
-  others / close to the right / reopen closed), restart restores tabs.
+  area to create a new tab, single-tab auto-hide (`40830`), context menu
+  (reveal in Explorer, copy file name, close others / close to the right / close
+  all / reopen closed), restart restores tabs.
+- Themes: official 3 options plus 6 cohesive full-window themes (Solarized
+  Light, Pine Light, Gruvbox Light, One Dark, Gruvbox Dark, Pine Dark); verify
+  cold-start title bar color applies without switching themes, shell/tab text
+  contrast is crisp on all 6 palettes, One Dark / Pine Dark keep dark canvas
+  colors even if user Config INIs are missing (`PersonalTheme_FallbackStyle`),
+  and scrollbars remain native upstream.
+- Keyboard Shortcuts: verify 239+ main-window shortcuts appear in top-menu
+  order, double-click runs the command, and `Ctrl+C` / context menu copies the
+  selected row.
 - Global Search: borderless command palette, edge-drag resize, default
   recommendations, fuzzy matching, middle-ellipsized recent paths, and
   keyboard-only navigation (`Up`/`Down`/`Page Up`/`Page Down` keep focus in the
