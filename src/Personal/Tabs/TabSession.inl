@@ -7,6 +7,7 @@ struct ClosedTab {
 	bool pinned = false;
 };
 static std::vector<ClosedTab> closedTabs;
+static bool Tabs_ReopenClosed();
 
 static bool Tabs_IsBarVisible() noexcept {
 	return tabsReady && hwndTabBar && (!bHideSingleTab || documentTabs.size() > 1);
@@ -243,7 +244,8 @@ static void Tabs_Initialize() noexcept {
 		tool.lpszText = MAKEINTRESOURCEW(IDS_TAB_PIN);
 		SendMessageW(hwndTabTooltip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
 	}
-	const TabBarUiHost uiHost{&tabWorkspace, szCurFile, IsDocumentModified, Tabs_SwitchTo, Tabs_CloseAt};
+	const TabBarUiHost uiHost{&tabWorkspace, szCurFile, IsDocumentModified, Tabs_SwitchTo, Tabs_CloseAt,
+		[]() noexcept { return !closedTabs.empty(); }, Tabs_ReopenClosed};
 	TabBarUi_Attach(hwndTabBar, hwndTabTooltip, uiHost);
 	documentTabs.clear();
 	auto &first = tabWorkspace.Add();

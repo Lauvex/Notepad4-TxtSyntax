@@ -678,6 +678,35 @@ void ShowSearchOptions(HWND owner, POINT point) {
 	if (searchWindow) Refresh(searchWindow, *ctx);
 }
 
+void MoveTreeSelection(HWND tree, int delta) noexcept {
+	std::vector<HTREEITEM> items;
+	for (HTREEITEM node = TreeView_GetRoot(tree); node; node = TreeView_GetNextVisible(tree, node)) {
+		TVITEMW item{};
+		item.mask = TVIF_PARAM;
+		item.hItem = node;
+		if (TreeView_GetItem(tree, &item) && item.lParam > 0) {
+			items.push_back(node);
+		}
+	}
+	if (items.empty()) return;
+	const HTREEITEM current = TreeView_GetSelection(tree);
+	int index = -1;
+	for (size_t i = 0; i < items.size(); ++i) {
+		if (items[i] == current) {
+			index = static_cast<int>(i);
+			break;
+		}
+	}
+	int target = 0;
+	if (index < 0) {
+		target = delta >= 0 ? 0 : static_cast<int>(items.size()) - 1;
+	} else {
+		target = std::clamp(index + delta, 0, static_cast<int>(items.size()) - 1);
+	}
+	TreeView_SelectItem(tree, items[static_cast<size_t>(target)]);
+	TreeView_EnsureVisible(tree, items[static_cast<size_t>(target)]);
+}
+
 LRESULT CALLBACK QuerySubclassProc(HWND edit, UINT message, WPARAM wParam, LPARAM lParam,
 	UINT_PTR subclassId, DWORD_PTR refData) noexcept {
 	UNREFERENCED_PARAMETER(refData);
@@ -717,13 +746,16 @@ LRESULT CALLBACK QuerySubclassProc(HWND edit, UINT message, WPARAM wParam, LPARA
 			DestroyWindow(dialog);
 			return 0;
 		}
-		if (wParam == VK_DOWN && searchContext) {
+		if ((wParam == VK_DOWN || wParam == VK_UP || wParam == VK_PRIOR || wParam == VK_NEXT) && searchContext) {
 			if (searchContext->queryChanged) {
 				KillTimer(dialog, 1);
 				Refresh(dialog, *searchContext);
 			}
 			const HWND tree = GetDlgItem(dialog, IDC_GLOBAL_TREE);
-			if (IsWindowVisible(tree)) SetFocus(tree);
+			if (IsWindowVisible(tree)) {
+				const int delta = wParam == VK_DOWN ? 1 : wParam == VK_UP ? -1 : wParam == VK_NEXT ? 5 : -5;
+				MoveTreeSelection(tree, delta);
+			}
 			return 0;
 		}
 	}

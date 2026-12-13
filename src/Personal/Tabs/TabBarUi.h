@@ -11,6 +11,8 @@ struct TabBarUiHost {
 	bool (*isModified)();
 	bool (*switchTo)(std::size_t);
 	bool (*closeAt)(std::size_t);
+	bool (*canReopenClosed)();
+	bool (*reopenClosed)();
 };
 
 void TabBarUi_Attach(HWND tabBar, HWND tooltip, const TabBarUiHost &host) noexcept;

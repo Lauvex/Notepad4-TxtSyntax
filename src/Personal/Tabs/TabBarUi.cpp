@@ -150,6 +150,15 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		const bool active = static_cast<size_t>(index) == g_host.workspace->active;
 		auto &document = g_host.workspace->documents[static_cast<size_t>(index)];
 		const std::wstring path = active ? g_host.activePath : document.path;
+		const auto &docs = g_host.workspace->documents;
+		bool hasOtherUnpinned = false;
+		bool hasRightUnpinned = false;
+		for (size_t i = 0; i < docs.size(); ++i) {
+			if (i == static_cast<size_t>(index) || docs[i].pinned) continue;
+			hasOtherUnpinned = true;
+			if (i > static_cast<size_t>(index)) hasRightUnpinned = true;
+		}
+		const bool canReopen = g_host.canReopenClosed && g_host.canReopenClosed();
 		HMENU menu = CreatePopupMenu();
 		if (!menu) return 0;
 		AppendMenuW(menu, MF_STRING | (path.empty() ? MF_GRAYED : 0), 1, chinese ? L"复制路径" : L"Copy path");
@@ -158,6 +167,10 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		AppendMenuW(menu, MF_STRING, 3, document.pinned ? (chinese ? L"取消固定" : L"Unpin tab")
 			: (chinese ? L"固定标签页" : L"Pin tab"));
 		AppendMenuW(menu, MF_STRING, 4, chinese ? L"关闭标签页" : L"Close tab");
+		AppendMenuW(menu, MF_STRING | (hasOtherUnpinned ? 0 : MF_GRAYED), 5, chinese ? L"关闭其他标签页" : L"Close other tabs");
+		AppendMenuW(menu, MF_STRING | (hasRightUnpinned ? 0 : MF_GRAYED), 6, chinese ? L"关闭右侧标签页" : L"Close tabs to the right");
+		AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+		AppendMenuW(menu, MF_STRING | (canReopen ? 0 : MF_GRAYED), 7, chinese ? L"重新打开已关闭标签" : L"Reopen closed tab");
 		const UINT selected = TrackPopupMenu(menu,
 			TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, nullptr);
 		DestroyMenu(menu);
@@ -166,7 +179,24 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		else if (selected == 3) {
 			document.pinned = !document.pinned;
 			InvalidateRect(hwnd, nullptr, FALSE);
-		} else if (selected == 4) g_host.closeAt(static_cast<size_t>(index));
+		} else if (selected == 4) {
+			g_host.closeAt(static_cast<size_t>(index));
+		} else if (selected == 5) {
+			const auto keepId = document.id;
+			for (size_t i = g_host.workspace->documents.size(); i-- > 0;) {
+				const auto &item = g_host.workspace->documents[i];
+				if (item.id == keepId || item.pinned) continue;
+				if (!g_host.closeAt(i)) break;
+			}
+		} else if (selected == 6) {
+			const size_t start = static_cast<size_t>(index) + 1;
+			for (size_t i = g_host.workspace->documents.size(); i-- > start;) {
+				if (g_host.workspace->documents[i].pinned) continue;
+				if (!g_host.closeAt(i)) break;
+			}
+		} else if (selected == 7 && g_host.reopenClosed) {
+			g_host.reopenClosed();
+		}
 		return 0;
 	}
 	const auto layout = TabBar_GetLayout(hwnd);
@@ -413,6 +443,10 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 			addPressed = true;
 			SetCapture(hwnd);
 			InvalidateRect(hwnd, nullptr, FALSE);
+			return 0;
+		}
+		if (message == WM_LBUTTONDBLCLK && layout.HitTab(point) < 0) {
+			PostMessageW(GetParent(hwnd), WM_COMMAND, IDM_FILE_NEW, 0);
 			return 0;
 		}
 		tabButtonPressedKind = TabBar_HitButton(layout, point, tabButtonPressedIndex);
