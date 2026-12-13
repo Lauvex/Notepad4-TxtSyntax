@@ -379,8 +379,10 @@ static const COLORREF defaultCustomColor[MAX_CUSTOM_COLOR_COUNT] = {
 static COLORREF customColor[MAX_CUSTOM_COLOR_COUNT];
 CallTipInfo callTipInfo;
 static bool bCustomColorLoaded = false;
+static bool bStyleDialogOpen = false;
 
-int		np2StyleTheme;
+int		styleThemeActive;
+int		styleThemeSetting;
 static UINT fStylesModified = STYLESMODIFIED_NONE;
 static bool fWarnedNoIniFile = false;
 static int	defaultBaseFontSize = 11*SC_FONT_SIZE_MULTIPLIER; // 11 pt
@@ -559,24 +561,15 @@ static inline UINT GetLexerStyleControlMask(int rid, int index) noexcept {
 }
 
 static inline void FindSystemDefaultCodeFont() noexcept {
-	LPCWSTR const commonCodeFontName[] = {
-		L"DejaVu Sans Mono",
-		L"Cascadia Mono",
-		L"Consolas",			// Vista and above
-		//L"Source Code Pro",
-		//L"Liberation Mono",
-		//L"Droid Sans Mono",
-		//L"Inconsolata",		// alternative to Consolas
-	};
-
-	for (UINT i = 0; i < COUNTOF(commonCodeFontName); i++) {
-		LPCWSTR fontName = commonCodeFontName[i];
-		if (IsFontAvailable(fontName)) {
-			lstrcpy(systemCodeFontName, fontName);
-			return;
-		}
+	LPCWSTR fontName;
+	if (IsFontAvailable(L"DejaVu Sans Mono")) {
+		fontName = L"DejaVu Sans Mono";
+	} else if (IsFontAvailable(L"Cascadia Mono")) {
+		fontName = L"Cascadia Mono";
+	} else {
+		fontName = L"Consolas";
 	}
-	lstrcpy(systemCodeFontName, L"Courier New");
+	lstrcpy(systemCodeFontName, fontName);
 }
 
 static inline void FindSystemDefaultTextFont() noexcept {
@@ -656,7 +649,7 @@ void Style_ReleaseResources() noexcept {
 }
 
 static inline bool IsStyleLoaded(LPCEDITLEXER pLex) noexcept {
-	return pLex->iStyleTheme == np2StyleTheme && pLex->szStyleBuf != nullptr;
+	return pLex->iStyleTheme == styleThemeActive && pLex->szStyleBuf != nullptr;
 }
 
 // Personal: theme style loading lives in src/Personal/Theme/ThemeStyles.inl.
@@ -760,10 +753,14 @@ void Style_Load() noexcept {
 	int iValue = section.GetInt(L"DefaultScheme", 0);
 	iDefaultLexerIndex = Style_GetMatchLexerIndex(iValue + NP2LEX_TEXTFILE);
 
-	iValue = section.GetInt(L"StyleTheme", StyleTheme_Default);
+	iValue = section.GetInt(L"StyleTheme", StyleTheme_AppDefault);
 	ThemePreset_RefreshSlots();
-	np2StyleTheme = clamp<int>(iValue, StyleTheme_Default, StyleTheme_Max);
-	if (!ThemePreset_Exists(np2StyleTheme)) np2StyleTheme = StyleTheme_Default;
+	iValue = clamp<int>(iValue, StyleTheme_System, StyleTheme_Max);
+	if (iValue != StyleTheme_System && !ThemePreset_Exists(iValue)) {
+		iValue = StyleTheme_Light;
+	}
+	styleThemeSetting = iValue;
+	styleThemeActive = DarkMode_ResolveStyleTheme(iValue);
 
 	// auto select
 	bAutoSelect = section.GetBool(L"AutoSelect", true);
@@ -813,7 +810,7 @@ bool Style_CopyLegacyTheme(int preset, LPCWSTR target) noexcept {
 }
 
 bool Style_InitThemeFile() noexcept {
-	if (!StyleTheme_IsCustom(np2StyleTheme) || !ThemePreset_Exists(np2StyleTheme)) return false;
+	if (!StyleTheme_IsCustom(styleThemeActive) || !ThemePreset_Exists(styleThemeActive)) return false;
 	const LPCWSTR path = Style_GetThemeFilePath();
 	if (!CreateIniFile(path) || !Chrome_InitPaletteFile(path)) return false;
 	constexpr PEDITLEXER editableSchemes[] = {&lexGlobal, &lexTxtSyntax};
@@ -887,7 +884,7 @@ void Style_Save() noexcept {
 	section.SetString(L"FavoriteSchemes", favoriteSchemesConfig);
 	// default scheme
 	section.SetIntEx(L"DefaultScheme", pLexArray[iDefaultLexerIndex]->rid - NP2LEX_TEXTFILE, 0);
-	section.SetIntEx(L"StyleTheme", np2StyleTheme, StyleTheme_Default);
+	section.SetIntEx(L"StyleTheme", styleThemeSetting, StyleTheme_AppDefault);
 
 	// auto select
 	section.SetBoolEx(L"AutoSelect", bAutoSelect, true);
@@ -906,7 +903,7 @@ void Style_Save() noexcept {
 		fStylesModified &= ~STYLESMODIFIED_FILE_EXT;
 	}
 
-	if (!StyleTheme_IsCustom(np2StyleTheme) || !(fStylesModified & (STYLESMODIFIED_COLOR | STYLESMODIFIED_STYLE_MASK))) {
+	if (!StyleTheme_IsCustom(styleThemeActive) || !(fStylesModified & (STYLESMODIFIED_COLOR | STYLESMODIFIED_STYLE_MASK))) {
 		fStylesModified = STYLESMODIFIED_NONE;
 		NP2HeapFree(pIniSectionBuf);
 		return;
@@ -914,7 +911,7 @@ void Style_Save() noexcept {
 
 	// save changes to each theme
 	LPCWSTR themePath = Style_GetThemeFilePath();
-	if (np2StyleTheme != StyleTheme_Default) {
+	if (styleThemeActive != StyleTheme_Light) {
 		if (!CreateIniFile(themePath)) {
 			NP2HeapFree(pIniSectionBuf);
 			MsgBoxLastError(MB_OK, IDS_CREATEINI_FAIL);
@@ -954,7 +951,7 @@ void Style_Save() noexcept {
 			for (UINT i = 0; i < iStyleCount; i++, szValue += MAX_EDITSTYLE_VALUE_SIZE) {
 				section.SetStringEx(pLex->Styles[i].pszName, szValue, pLex->Styles[i].pszDefault);
 			}
-			if (pLex == pLexCurrent && pLex->iStyleTheme == StyleTheme_Default) {
+			if (pLex == pLexCurrent && pLex->iStyleTheme == StyleTheme_Light) {
 				SaveLexTabSettings(section, pLex);
 			}
 			// delete this section if nothing changed
@@ -1147,16 +1144,24 @@ void Style_OnDPIChanged(LPCEDITLEXER pLex) noexcept {
 	} while (iMarkerIDs);
 }
 
-void Style_OnStyleThemeChanged(int theme) noexcept {
-	if (theme == np2StyleTheme) {
+NP2_noinline
+void Style_OnStyleThemeChanged(HWND hwndOwner, int theme) noexcept {
+	styleThemeSetting = theme;
+	const UINT previous = g_DarkModeStatus;
+	theme = DarkMode_ResolveStyleTheme(theme);
+	if (previous != g_DarkModeStatus) {
+		DarkMode_OnDarkModeChange(hwndOwner);
+	}
+	if (theme == styleThemeActive || bStyleDialogOpen) {
+		// Defer editor theme change until the style changes have been committed or restored.
 		return;
 	}
-	if (theme < StyleTheme_Default || theme > StyleTheme_Max || !ThemePreset_Exists(theme)) {
+	if (theme < StyleTheme_Light || theme > StyleTheme_Max || !ThemePreset_Exists(theme)) {
 		return;
 	}
 
 	Style_SavePendingThemeStyles();
-	np2StyleTheme = theme;
+	styleThemeActive = theme;
 	(void)Style_GetThemeFilePath();
 	bCustomColorLoaded = false;
 	Style_SetLexer(pLexCurrent, false);
@@ -1336,7 +1341,7 @@ static bool Style_StrGetAttributeEx(LPCWSTR lpszStyle, LPCWSTR key, int keyLen) 
 #define Style_StrGetOverline(lpszStyle)			Style_StrGetAttribute((lpszStyle), L"overline")
 #define Style_StrGetEOLFilled(lpszStyle)		Style_StrGetAttribute((lpszStyle), L"eolfilled")
 
-// set default colors to avoid showing white (COLOR_WINDOW or COLOR_3DFACE) window or margin while loading big file.
+// set default colors to avoid showing white (COLOR_WINDOW or COLOR_3DFACE) window or margin while loading large file.
 void Style_InitDefaultColor() noexcept {
 	PEDITLEXER pLexNew = pLexArray[iDefaultLexerIndex];
 	const int index = pLexNew->bUseDefaultCodeStyle ? GlobalStyleIndex_DefaultCode : GlobalStyleIndex_DefaultText;
@@ -1704,12 +1709,12 @@ void Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept {
 		if (Style_StrGetForeColor(szValue, &rgb)) {
 			foreColor = rgb;
 		} else {
-			foreColor = StyleTheme_IsDark(np2StyleTheme) ? FoldingMarkerLineColorDark : FoldingMarkerLineColorDefault;
+			foreColor = StyleTheme_IsDark(styleThemeActive) ? FoldingMarkerLineColorDark : FoldingMarkerLineColorDefault;
 		}
 		if (Style_StrGetBackColor(szValue, &rgb)) {
 			fillColor = rgb;
 		} else {
-			fillColor = StyleTheme_IsDark(np2StyleTheme) ? FoldingMarkerFillColorDark : FoldingMarkerFillColorDefault;
+			fillColor = StyleTheme_IsDark(styleThemeActive) ? FoldingMarkerFillColorDark : FoldingMarkerFillColorDefault;
 		}
 
 		szValue = lexGlobal.GetStyleValue(GlobalStyleIndex_CodeFolding);
@@ -3649,13 +3654,13 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultSt
 	cf.lStructSize = sizeof(CHOOSEFONT);
 	cf.hwndOwner = Dialog_CommandParent(hwnd);
 	cf.lpLogFont = &lf;
-	cf.Flags = CF_INITTOLOGFONTSTRUCT /*| CF_NOSCRIPTSEL*/ | CF_SCREENFONTS | CF_EFFECTS;
+	cf.Flags = CF_INITTOLOGFONTSTRUCT | CF_NOVERTFONTS | CF_SCREENFONTS | CF_EFFECTS;
 
 	if (KeyboardIsKeyDown(VK_SHIFT)) {
 		cf.Flags |= CF_FIXEDPITCHONLY;
 	}
 
-	DialogHook_Start(DialogRefData_CenterParent);
+	DialogHook_Start(DialogRefData_ChooseFont);
 	const BOOL result = ChooseFont(&cf);
 	DialogHook_Stop();
 	if (!result || StrIsEmpty(lf.lfFaceName)) {
@@ -3722,13 +3727,16 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultSt
 //
 // Style_SetDefaultFont()
 //
-void Style_SetDefaultFont(HWND hwnd, bool bCode) noexcept {
+void Style_SetDefaultFont(HWND hwndOwner, bool bCode) noexcept {
+	bStyleDialogOpen = true;
 	const int iIdx = bCode ? GlobalStyleIndex_DefaultCode : GlobalStyleIndex_DefaultText;
-	if (Style_SelectFont(hwnd, lexGlobal.GetStyleValue(iIdx), MAX_EDITSTYLE_VALUE_SIZE, true)) {
+	if (Style_SelectFont(hwndOwner, lexGlobal.GetStyleValue(iIdx), MAX_EDITSTYLE_VALUE_SIZE, true)) {
 		// Fonts are public and saved outside the active theme.
 		Style_SaveCommonFont(bCode, lexGlobal.GetStyleValue(iIdx));
 		Style_SetLexer(pLexCurrent, false);
 	}
+	bStyleDialogOpen = false;
+	Style_OnStyleThemeChanged(hwndOwner, styleThemeSetting);
 }
 
 static UINT_PTR CALLBACK Style_ColorPickerHook(HWND dialog, UINT message, WPARAM, LPARAM lParam) noexcept {
@@ -3749,7 +3757,9 @@ static COLORREF Style_ChooseColor(HWND hwnd, COLORREF color) noexcept {
 	cc.lpCustColors = customColor;
 	cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_SOLIDCOLOR | CC_ENABLEHOOK;
 	cc.lpfnHook = Style_ColorPickerHook;
+	DialogHook_Start(DialogRefData_ChooseColor);
 	const BOOL result = ChooseColor(&cc);
+	DialogHook_Stop();
 	return result ? cc.rgbResult : color;
 }
 
@@ -4188,12 +4198,10 @@ static HTREEITEM Style_AddAllLexerToTreeView(HWND hwndTV, bool withStyles, bool 
 	// folder icon
 	SHGetFileInfo(L"Icon", FILE_ATTRIBUTE_DIRECTORY, &shfi, sizeof(SHFILEINFO), iconFlags);
 
-	WCHAR szTitle[128];
-
 	TVINSERTSTRUCT tvis;
 	memset(&tvis, 0, sizeof(TVINSERTSTRUCT));
 	tvis.item.mask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM | TVIF_STATE;
-	tvis.item.pszText = szTitle;
+	tvis.item.pszText = shfi.szDisplayName;
 	tvis.item.iImage = shfi.iIcon;
 	tvis.item.iSelectedImage = shfi.iIcon;
 	tvis.item.lParam = 0; // group
@@ -4222,10 +4230,10 @@ static HTREEITEM Style_AddAllLexerToTreeView(HWND hwndTV, bool withStyles, bool 
 		HTREEITEM hParent = nullptr;
 		if (group != SchemeGroup_Global) {
 			if (group == SchemeGroup_Favorite) {
-				GetString(IDS_FAVORITE_SCHEMES_TITLE, szTitle, COUNTOF(szTitle));
+				GetString(IDS_FAVORITE_SCHEMES_TITLE, shfi.szDisplayName, COUNTOF(shfi.szDisplayName));
 			} else {
-				szTitle[0] = static_cast<WCHAR>(group);
-				szTitle[1] = L'\0';
+				shfi.szDisplayName[0] = static_cast<WCHAR>(group);
+				shfi.szDisplayName[1] = L'\0';
 			}
 
 			tvis.hInsertAfter = hInsertAfter;
@@ -4293,7 +4301,7 @@ static HTREEITEM Style_AddAllLexerToTreeView(HWND hwndTV, bool withStyles, bool 
 }
 
 static void Style_ResetStyle(LPCEDITLEXER pLex, const EDITSTYLE *pStyle, LPWSTR szValue) noexcept {
-	if (np2StyleTheme != StyleTheme_Default) {
+	if (styleThemeActive != StyleTheme_Light) {
 		// reload style from external file
 		LPCWSTR themePath = Style_GetThemeFilePath();
 		WCHAR wch[MAX_EDITSTYLE_VALUE_SIZE] = L"";
@@ -4352,7 +4360,7 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 		ResizeDlg_InitY2(hwnd, &positionRecord.cxStyleCustomizeDlg, &positionRecord.cyStyleCustomizeDlg, controlDefinition, COUNTOF(controlDefinition) - 1, 50);
 
 		WCHAR szTitle[1024];
-		const UINT idsTitle = StyleTheme_IsDark(np2StyleTheme) ? IDS_CONFIG_THEME_TITLE_DARK : IDS_CONFIG_THEME_TITLE_DEFAULT;
+		const UINT idsTitle = StyleTheme_IsDark(styleThemeActive) ? IDS_CONFIG_THEME_TITLE_DARK : IDS_CONFIG_THEME_TITLE_LIGHT;
 		GetString(idsTitle, szTitle, COUNTOF(szTitle));
 		SetWindowText(hwnd, szTitle);
 
@@ -4373,8 +4381,9 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 		MultilineEditSetup(hwnd, IDC_STYLEVALUE_DEFAULT);
 		SendDlgItemMessage(hwnd, IDC_STYLEEDIT, EM_LIMITTEXT, MAX_LEXER_STYLE_EDIT_SIZE - 1, 0);
 
-		MakeBitmapButton(hwnd, IDC_PREVSTYLE, g_exeInstance, IDB_PREV16);
-		MakeBitmapButton(hwnd, IDC_NEXTSTYLE, g_exeInstance, IDB_NEXT16);
+		HINSTANCE iconInstance = g_exeInstance;
+		MakeBitmapButton(hwnd, IDC_PREVSTYLE, iconInstance, IDB_PREV16);
+		MakeBitmapButton(hwnd, IDC_NEXTSTYLE, iconInstance, IDB_NEXT16);
 
 		// Setup title font
 		HFONT hFontTitle = GetWindowFont(hwnd);
@@ -4676,7 +4685,7 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 		case IDC_RESETALL:
 		case IDC_STYLEDEFAULT:
 			if (LOWORD(wParam) == IDC_RESETALL) {
-				if (np2StyleTheme == StyleTheme_Default) {
+				if (styleThemeActive == StyleTheme_Light) {
 					// reset styles, extensions to built-in default
 					Style_ResetAll(true);
 				} else {
@@ -4745,11 +4754,12 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 
 				COLORREF cr = UINT_MAX;
 				Style_StrGetForeColor(tch, &cr);
-				MakeColorPickButton(hwnd, IDC_STYLEFORE, g_exeInstance, cr);
+				HINSTANCE iconInstance = g_exeInstance;
+				MakeColorPickButton(hwnd, IDC_STYLEFORE, iconInstance, cr);
 
 				cr = UINT_MAX;
 				Style_StrGetBackColor(tch, &cr);
-				MakeColorPickButton(hwnd, IDC_STYLEBACK, g_exeInstance, cr);
+				MakeColorPickButton(hwnd, IDC_STYLEBACK, iconInstance, cr);
 			}
 			break;
 
@@ -4815,7 +4825,7 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 //
 // Style_ConfigDlg()
 //
-void Style_ConfigDlg(HWND hwnd) noexcept {
+void Style_ConfigDlg(HWND hwndOwner) noexcept {
 	StyleConfigDlgParam param;
 
 	Style_LoadAll(StyleLoadFlag_Default);
@@ -4841,7 +4851,8 @@ void Style_ConfigDlg(HWND hwnd) noexcept {
 		}
 	}
 
-	if (IDCANCEL == ThemedDialogBoxParam(g_hInstance, MAKEINTRESOURCE(IDD_STYLECONFIG), GetParent(hwnd), Style_ConfigDlgProc, AsInteger<LPARAM>(&param))) {
+	bStyleDialogOpen = true;
+	if (IDCANCEL == ThemedDialogBoxParam(g_hInstance, MAKEINTRESOURCE(IDD_STYLECONFIG), hwndOwner, Style_ConfigDlgProc, AsInteger<LPARAM>(&param))) {
 		// Restore Styles
 		memcpy(g_AllFileExtensions, param.extBackup, ALL_FILE_EXTENSIONS_BYTE_SIZE);
 		memcpy(customColor, param.colorBackup, MAX_CUSTOM_COLOR_COUNT * sizeof(COLORREF));
@@ -4899,6 +4910,8 @@ void Style_ConfigDlg(HWND hwnd) noexcept {
 	if (param.bApply) {
 		Style_SetLexer(pLexCurrent, false);
 	}
+	bStyleDialogOpen = false;
+	Style_OnStyleThemeChanged(hwndOwner, styleThemeSetting);
 }
 
 static PEDITLEXER Lexer_GetFromTreeView(HWND hwndTV) noexcept {
@@ -5333,10 +5346,10 @@ static INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd, UINT umsg, WPARAM wP
 //
 // Style_SelectLexerDlg()
 //
-void Style_SelectLexerDlg(HWND hwnd, bool favorite) noexcept {
+void Style_SelectLexerDlg(HWND hwndOwner, bool favorite) noexcept {
 	const LPCEDITLEXER pLex = pLexCurrent;
 	const int langIndex = np2LexLangIndex;
-	if (IDOK == ThemedDialogBoxParam(g_hInstance, MAKEINTRESOURCE(IDD_STYLESELECT), GetParent(hwnd), Style_SelectLexerDlgProc, favorite)) {
+	if (IDOK == ThemedDialogBoxParam(g_hInstance, MAKEINTRESOURCE(IDD_STYLESELECT), hwndOwner, Style_SelectLexerDlgProc, favorite)) {
 		if (!favorite && (pLex != pLexCurrent || langIndex != np2LexLangIndex)) {
 			if (pLexCurrent->iLexer == SCLEX_CSV) {
 				SelectCSVOptionsDlg();

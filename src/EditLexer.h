@@ -21,7 +21,9 @@
 #define MAX_EDITSTYLE_NAME_SIZE		64
 
 enum {
-	StyleTheme_Default = 0,
+	StyleTheme_System = -1,
+	StyleTheme_Light = 0,
+	StyleTheme_Default = StyleTheme_Light,
 	StyleTheme_Dark = 1,
 	StyleTheme_SolarizedLight = 2,
 	StyleTheme_TangoWarmDark = 3,
@@ -42,6 +44,7 @@ enum {
 	StyleTheme_Custom2,
 	StyleTheme_Custom3,
 	StyleTheme_Max = StyleTheme_Custom3,
+	StyleTheme_AppDefault = StyleTheme_System,
 };
 
 constexpr bool StyleTheme_IsCustom(int theme) noexcept {

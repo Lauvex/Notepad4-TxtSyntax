@@ -127,7 +127,7 @@ struct SettingsChoice {
 	UINT defaultCommand = 0;
 };
 
-static constexpr SettingsChoice themeChoice{IDM_VIEW_STYLE_THEME_DEFAULT, IDM_VIEW_STYLE_THEME_DARK, L"Theme", L"主题", IDM_VIEW_STYLE_THEME_DEFAULT};
+static constexpr SettingsChoice themeChoice{IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_DARK, L"Theme", L"主题", IDM_VIEW_STYLE_THEME_SYSTEM};
 static constexpr SettingsChoice settingsChoices[] = {
 	{IDM_ENCODING_ANSI, IDM_ENCODING_UTF8SIGN, L"Document encoding", L"文档编码"},
 	{IDM_LINEENDINGS_CRLF, IDM_LINEENDINGS_LF, L"Document line endings", L"文档换行符", IDM_LINEENDINGS_CRLF},
@@ -164,7 +164,7 @@ struct SettingEntry {
 
 // Choose actions by their effect. The menu provides localized labels and the live command state.
 constexpr SettingEntry appearanceSettings[] = {
-	{IDM_VIEW_STYLE_THEME_DEFAULT, {L"Applies to the editor and its dialogs.", L"同时应用到编辑器和弹窗。"}},
+	{IDM_VIEW_STYLE_THEME_SYSTEM, {L"Applies to the editor and its dialogs.", L"同时应用到编辑器和弹窗。"}},
 	{IDM_THEME_EDIT_COLORS, {L"Edit up to three custom themes.", L"可编辑最多三个自定义主题。"}, {L"Manage…", L"管理…"}},
 	{IDM_LANG_USER_DEFAULT}, {IDM_PERSONAL_MENU_LAYOUT}, {IDM_VIEW_MENU},
 	{IDM_VIEW_TOOLBAR}, {IDM_VIEW_CUSTOMIZE_TOOLBAR, {}, {L"Customize…", L"自定义…"}}, {IDM_VIEW_AUTO_SCALE_TOOLBAR},
@@ -257,7 +257,7 @@ static HMENU Settings_CreatePages(HWND tree, bool chinese) {
 				if (GetMenuStringW(source, id, label, COUNTOF(label), MF_BYCOMMAND)) AppendMenuW(group, MF_STRING, id, label);
 			};
 			if (choice == &themeChoice) {
-				for (UINT id : {IDM_VIEW_STYLE_THEME_DEFAULT, IDM_VIEW_STYLE_THEME_DARK, IDM_STYLE_SOLARIZED_LIGHT,
+				for (UINT id : {IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_LIGHT, IDM_VIEW_STYLE_THEME_DARK, IDM_STYLE_SOLARIZED_LIGHT,
 					IDM_STYLE_TANGO_WARM_DARK, IDM_STYLE_GRUVBOX_LIGHT, IDM_STYLE_GRUVBOX_DARK}) append(id);
 				for (UINT id = IDM_THEME_GRAPHITELIGHT; id <= IDM_THEME_SANDSTONEDARK; ++id) append(id);
 				for (UINT id = IDM_THEME_CUSTOM1; id <= IDM_THEME_CUSTOM3; ++id) {

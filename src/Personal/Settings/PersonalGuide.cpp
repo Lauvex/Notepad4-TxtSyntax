@@ -121,12 +121,15 @@ GuideText BuildGuide(bool chinese) {
 
 void FormatGuide(HWND dialog, HWND edit, const GuideText &guide) {
 	const auto colors = PersonalTheme_DialogColors();
+	SendMessageW(edit, WM_SETFONT, SendMessageW(dialog, WM_GETFONT, 0, 0), FALSE);
 	SendMessageW(edit, EM_SETBKGNDCOLOR, 0, colors.field);
 	SetWindowTextW(edit, guide.body.c_str());
 
 	CHARFORMAT2W base{sizeof(base)};
 	base.dwMask = CFM_COLOR;
+	base.dwEffects = 0;
 	base.crTextColor = colors.text;
+	SendMessageW(edit, EM_SETCHARFORMAT, SCF_DEFAULT, reinterpret_cast<LPARAM>(&base));
 	SendMessageW(edit, EM_SETCHARFORMAT, SCF_ALL, reinterpret_cast<LPARAM>(&base));
 	for (const auto &[start, end] : guide.headings) {
 		CHARFORMAT2W heading{sizeof(heading)};
@@ -138,7 +141,6 @@ void FormatGuide(HWND dialog, HWND edit, const GuideText &guide) {
 	}
 	SendMessageW(edit, EM_SETSEL, 0, 0);
 	SendMessageW(edit, EM_SCROLLCARET, 0, 0);
-	SendMessageW(edit, WM_SETFONT, SendMessageW(dialog, WM_GETFONT, 0, 0), TRUE);
 }
 
 INT_PTR CALLBACK PersonalGuideProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -164,6 +166,7 @@ INT_PTR CALLBACK PersonalGuideProc(HWND dialog, UINT message, WPARAM wParam, LPA
 		return TRUE;
 	}
 	if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT) {
+		if (!Chrome_GetPalette().enabled) return FALSE;
 		return static_cast<INT_PTR>(PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam)));
 	}
 	if (message == WM_NOTIFY) {

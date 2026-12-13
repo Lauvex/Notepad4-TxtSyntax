@@ -100,8 +100,8 @@ struct ThemeEditorContext {
 		}
 		originalEditor = editor = Style_ReadThemeEditorPalette();
 		originalName[0] = L'\0';
-		if (StyleTheme_IsCustom(np2StyleTheme)) {
-			ThemePreset_GetName(np2StyleTheme, chinese, originalName, COUNTOF(originalName));
+		if (StyleTheme_IsCustom(styleThemeActive)) {
+			ThemePreset_GetName(styleThemeActive, chinese, originalName, COUNTOF(originalName));
 		}
 		lstrcpyW(name, originalName);
 		applied = true;
@@ -151,20 +151,20 @@ static void ThemeEditor_RefreshChoices(HWND dialog, ThemeEditorContext &context)
 		const LRESULT index = SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
 		if (index >= 0) {
 			SendMessageW(combo, CB_SETITEMDATA, index, theme);
-			if (theme == np2StyleTheme) SendMessageW(combo, CB_SETCURSEL, index, 0);
+			if (theme == styleThemeActive) SendMessageW(combo, CB_SETCURSEL, index, 0);
 		}
 	}
 }
 
 static void ThemeEditor_LoadSelection(HWND dialog, ThemeEditorContext &context) noexcept {
 	context.Load();
-	const bool editable = StyleTheme_IsCustom(np2StyleTheme);
+	const bool editable = StyleTheme_IsCustom(styleThemeActive);
 	for (int id : {IDC_THEME_HEX, IDC_THEME_PICK, IDC_THEME_OPEN_INI, IDC_THEME_DELETE, IDC_THEME_NAME, IDC_THEME_RESET}) {
 		EnableWindow(GetDlgItem(dialog, id), editable);
 	}
 	EnableWindow(GetDlgItem(dialog, IDC_THEME_COPY), !editable);
 	// Built-in presets that are generated in code have no INI to export.
-	const LPCWSTR exportPath = ThemePreset_GetPath(np2StyleTheme, !StyleTheme_IsCustom(np2StyleTheme));
+	const LPCWSTR exportPath = ThemePreset_GetPath(styleThemeActive, !StyleTheme_IsCustom(styleThemeActive));
 	EnableWindow(GetDlgItem(dialog, IDC_THEME_EXPORT),
 		exportPath && *exportPath && PathFileExistsW(exportPath));
 	SetDlgItemTextW(dialog, IDC_THEME_NAME, context.name);
@@ -188,7 +188,7 @@ static void ThemeEditor_ShowWriteError(HWND dialog, const ThemeEditorContext &co
 }
 
 static bool ThemeEditor_Save(HWND dialog, const ThemeEditorContext &context) noexcept {
-	if (!StyleTheme_IsCustom(np2StyleTheme) || !context.IsEdited()) return true;
+	if (!StyleTheme_IsCustom(styleThemeActive) || !context.IsEdited()) return true;
 	const LPCWSTR path = Style_GetThemeFilePath();
 	if (context.isFileOpen(path)) {
 		ShowCenteredMessageBox(dialog, context.chinese ? L"此预设的 INI 文件已打开。请关闭该文件后再保存窗口中的配色。"
@@ -220,7 +220,7 @@ static bool ThemeEditor_Save(HWND dialog, const ThemeEditorContext &context) noe
 }
 
 static void ThemeEditor_CopyPreset(HWND dialog, ThemeEditorContext &context) noexcept {
-	if (StyleTheme_IsCustom(np2StyleTheme)) return;
+	if (StyleTheme_IsCustom(styleThemeActive)) return;
 	HMENU menu = CreatePopupMenu();
 	if (!menu) return;
 	for (int slot = StyleTheme_Custom1; slot <= StyleTheme_Custom3; ++slot) {
@@ -242,7 +242,7 @@ static void ThemeEditor_CopyPreset(HWND dialog, ThemeEditorContext &context) noe
 	if (ThemePreset_Exists(slot) && ShowCenteredMessageBox(dialog,
 		context.chinese ? L"用当前预设覆盖这个自定义主题？" : L"Replace this custom theme with the current preset?",
 		context.chinese ? L"管理主题" : L"Manage Themes", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES) return;
-	if (!ThemePreset_Create(slot, np2StyleTheme)) {
+	if (!ThemePreset_Create(slot, styleThemeActive)) {
 		ThemeEditor_ShowWriteError(dialog, context);
 		return;
 	}
@@ -253,7 +253,7 @@ static void ThemeEditor_CopyPreset(HWND dialog, ThemeEditorContext &context) noe
 }
 
 static void ThemeEditor_DeleteSlot(HWND dialog, ThemeEditorContext &context) noexcept {
-	const int slot = np2StyleTheme;
+	const int slot = styleThemeActive;
 	if (!StyleTheme_IsCustom(slot)) return;
 	const LPCWSTR path = ThemePreset_GetPath(slot, false);
 	if (context.isFileOpen(path)) {
@@ -325,7 +325,7 @@ static void ThemeEditor_ImportTheme(HWND dialog, ThemeEditorContext &context) no
 	GetPrivateProfileStringW(L"Theme Preset", L"Base", L"", base, COUNTOF(base), target);
 	if (!*base) {
 		WCHAR value[16]{};
-		wsprintf(value, L"%d", ThemePreset_GetBase(np2StyleTheme));
+		wsprintf(value, L"%d", ThemePreset_GetBase(styleThemeActive));
 		WritePrivateProfileStringW(L"Theme Preset", L"Base", value, target);
 	}
 	WritePrivateProfileStringW(nullptr, nullptr, nullptr, target);
@@ -337,7 +337,7 @@ static void ThemeEditor_ImportTheme(HWND dialog, ThemeEditorContext &context) no
 }
 
 static void ThemeEditor_ExportTheme(HWND dialog, ThemeEditorContext &context) noexcept {
-	const int theme = np2StyleTheme;
+	const int theme = styleThemeActive;
 	const LPCWSTR source = ThemePreset_GetPath(theme, !StyleTheme_IsCustom(theme));
 	if (!source || !*source || !PathFileExistsW(source)) {
 		ShowCenteredMessageBox(dialog, context.chinese ? L"找不到当前主题的 INI 文件。" : L"Could not locate the current theme INI file.",
@@ -499,7 +499,7 @@ static INT_PTR CALLBACK ThemeEditor_DialogProc(HWND dialog, UINT message, WPARAM
 		if (notify == CBN_SELCHANGE) {
 			const int index = static_cast<int>(SendDlgItemMessageW(dialog, IDC_THEME_PRESET, CB_GETCURSEL, 0, 0));
 			const int theme = static_cast<int>(SendDlgItemMessageW(dialog, IDC_THEME_PRESET, CB_GETITEMDATA, index, 0));
-			if (index >= 0 && theme != np2StyleTheme && ThemeEditor_ConfirmDiscard(dialog, *context)) {
+			if (index >= 0 && theme != styleThemeActive && ThemeEditor_ConfirmDiscard(dialog, *context)) {
 				Chrome_PreviewPalette(nullptr);
 				context->switchTheme(context->owner, theme);
 				ThemeEditor_LoadSelection(dialog, *context);
@@ -513,7 +513,7 @@ static INT_PTR CALLBACK ThemeEditor_DialogProc(HWND dialog, UINT message, WPARAM
 		if (notify != LBN_DBLCLK) return TRUE;
 		[[fallthrough]];
 	case IDC_THEME_PICK:
-		if (row >= 0 && StyleTheme_IsCustom(np2StyleTheme)) {
+		if (row >= 0 && StyleTheme_IsCustom(styleThemeActive)) {
 			CHOOSECOLORW picker{sizeof(picker)};
 			picker.hwndOwner = dialog;
 			picker.rgbResult = context->Color(row);
@@ -528,7 +528,7 @@ static INT_PTR CALLBACK ThemeEditor_DialogProc(HWND dialog, UINT message, WPARAM
 		}
 		return TRUE;
 	case IDC_THEME_RESET:
-		if (row >= 0 && StyleTheme_IsCustom(np2StyleTheme)) {
+		if (row >= 0 && StyleTheme_IsCustom(styleThemeActive)) {
 			if (row < interfaceColorCount) {
 				context->Color(row) = context->originalChrome.*(chromeColorSettings[row].color);
 			} else {
@@ -539,7 +539,7 @@ static INT_PTR CALLBACK ThemeEditor_DialogProc(HWND dialog, UINT message, WPARAM
 		}
 		return TRUE;
 	case IDC_THEME_HEX:
-		if (notify == EN_CHANGE && !context->updatingHex && row >= 0 && StyleTheme_IsCustom(np2StyleTheme)) {
+		if (notify == EN_CHANGE && !context->updatingHex && row >= 0 && StyleTheme_IsCustom(styleThemeActive)) {
 			WCHAR hex[8]{};
 			const bool valid = GetDlgItemTextW(dialog, IDC_THEME_HEX, hex, COUNTOF(hex)) == 7 && hex[0] == L'#'
 				&& std::all_of(hex + 1, hex + 7, [](wchar_t ch) { return iswxdigit(ch) != 0; });
@@ -562,7 +562,7 @@ static INT_PTR CALLBACK ThemeEditor_DialogProc(HWND dialog, UINT message, WPARAM
 		ThemeEditor_ExportTheme(dialog, *context);
 		return TRUE;
 	case IDC_THEME_OPEN_INI:
-		if (StyleTheme_IsCustom(np2StyleTheme) && ThemeEditor_ConfirmDiscard(dialog, *context)) EndDialog(dialog, IDC_THEME_OPEN_INI);
+		if (StyleTheme_IsCustom(styleThemeActive) && ThemeEditor_ConfirmDiscard(dialog, *context)) EndDialog(dialog, IDC_THEME_OPEN_INI);
 		return TRUE;
 	case IDC_THEME_COPY:
 		ThemeEditor_CopyPreset(dialog, *context);
@@ -571,7 +571,7 @@ static INT_PTR CALLBACK ThemeEditor_DialogProc(HWND dialog, UINT message, WPARAM
 		ThemeEditor_DeleteSlot(dialog, *context);
 		return TRUE;
 	case IDC_THEME_NAME:
-		if (notify == EN_CHANGE && StyleTheme_IsCustom(np2StyleTheme)) {
+		if (notify == EN_CHANGE && StyleTheme_IsCustom(styleThemeActive)) {
 			GetDlgItemTextW(dialog, IDC_THEME_NAME, context->name, COUNTOF(context->name));
 		}
 		return TRUE;
@@ -583,7 +583,7 @@ static INT_PTR CALLBACK ThemeEditor_DialogProc(HWND dialog, UINT message, WPARAM
 
 INT_PTR ThemeEditor_Show(HWND owner, bool chinese, ThemeEditorSwitch switchTheme,
 	ThemeEditorRepaint repaint, ThemeEditorIsFileOpen isFileOpen) noexcept {
-	const int originalTheme = np2StyleTheme;
+	const int originalTheme = styleThemeActive;
 	const int originalBase = ThemePreset_GetBase(originalTheme);
 	ThemeEditorContext context{owner, chinese, switchTheme, repaint, isFileOpen};
 	const INT_PTR result = ThemedDialogBoxParam(g_hInstance, MAKEINTRESOURCEW(IDD_THEME_EDITOR), owner,
@@ -591,7 +591,7 @@ INT_PTR ThemeEditor_Show(HWND owner, bool chinese, ThemeEditorSwitch switchTheme
 	Chrome_PreviewPalette(nullptr);
 	if (result == IDOK) {
 		Style_LoadAll(static_cast<StyleLoadFlag>(StyleLoadFlag_Reload | StyleLoadFlag_Apply));
-	} else if (result != IDC_THEME_OPEN_INI && originalTheme != np2StyleTheme) {
+	} else if (result != IDC_THEME_OPEN_INI && originalTheme != styleThemeActive) {
 		switchTheme(owner, ThemePreset_Exists(originalTheme) ? originalTheme : originalBase);
 	} else {
 		Style_SetLexer(pLexCurrent, false);

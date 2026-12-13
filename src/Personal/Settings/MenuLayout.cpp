@@ -156,7 +156,7 @@ void Reorganize(HMENU menu, bool chinese) noexcept {
 	MovePopup(file, document, IDM_ENCODING_ANSI, 1);
 	MovePopup(file, document, IDM_LINEENDINGS_CRLF, 2);
 	MovePopup(file, document, CMD_RELOADUTF8, 3);
-	MovePopup(document, settings, IDM_VIEW_STYLE_THEME_DEFAULT, 0);
+	MovePopup(document, settings, IDM_VIEW_STYLE_THEME_LIGHT, 0);
 	HMENU documentDefaults = CreatePopupMenu();
 	if (documentDefaults) {
 		if (HMENU encoding = FindDirectPopup(document, IDM_ENCODING_ANSI)) {

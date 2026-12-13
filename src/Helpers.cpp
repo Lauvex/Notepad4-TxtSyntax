@@ -750,6 +750,42 @@ bool VerifyContrast(COLORREF cr1, COLORREF cr2) noexcept {
 #endif
 }
 
+void MakeDarkModeBitmap(HBITMAP hbmp) noexcept {
+	BITMAP bmp;
+	if (!GetObject(hbmp, sizeof(BITMAP), &bmp) || bmp.bmBitsPixel != 32 || bmp.bmBits == nullptr) {
+		return;
+	}
+
+	const ULONG count = bmp.bmWidth * bmp.bmHeight;
+	RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
+
+	for (ULONG x = 0; x < count; ++x) {
+		const int alpha = prgba[x].rgbReserved;
+		if (alpha == 0) {
+			continue;
+		}
+
+		const int red = prgba[x].rgbRed;
+		const int green = prgba[x].rgbGreen;
+		const int blue = prgba[x].rgbBlue;
+
+		const int maxChroma = max(max(red, green), blue);
+		const int minChroma = min(min(red, green), blue);
+		const int effectiveChroma = (maxChroma - minChroma) * 2;
+		if (effectiveChroma >= alpha) {
+			continue; // Preserve colorful icons
+		}
+
+		// Invert lightness for achromatic lines/fills (capped at ~88% to avoid glare)
+		const int targetSum = (alpha * 225) / 255;
+		const int delta = ((targetSum - (maxChroma + minChroma)) * (alpha - effectiveChroma)) / alpha;
+
+		prgba[x].rgbRed = static_cast<BYTE>(clamp(red + delta, 0, alpha));
+		prgba[x].rgbGreen = static_cast<BYTE>(clamp(green + delta, 0, alpha));
+		prgba[x].rgbBlue = static_cast<BYTE>(clamp(blue + delta, 0, alpha));
+	}
+}
+
 //=============================================================================
 //
 // IsFontAvailable()
@@ -764,6 +800,7 @@ static int CALLBACK EnumFontFamExProc(CONST LOGFONT *plf, CONST TEXTMETRIC *ptm,
 	return FALSE;
 }
 
+NP2_noinline
 BOOL IsFontAvailable(LPCWSTR lpszFontName) noexcept {
 	BOOL fFound = FALSE;
 
@@ -2348,6 +2385,7 @@ void ComboBox_AddStringA2W(UINT uCP, HWND hwnd, LPCSTR lpString) noexcept {
 //
 // MRU functions
 //
+NP2_noinline
 void MRUList::Init(LPCWSTR pszRegKey, int capacity_, int flags, bool save) noexcept {
 	iSize = 0;
 	capacity = capacity_;
@@ -2457,7 +2495,7 @@ void MRUList::Load() noexcept {
 	WCHAR * const pIniSectionBuf = section.Init(capacity, cchIniSection);
 	LoadIniSection(szRegKey, pIniSectionBuf, cchIniSection);
 	section.ParseArray(pIniSectionBuf, iFlags & MRUFlags_QuoteValue);
-	UINT n = 0;
+	UINT n = iSize;
 
 	for (UINT i = 0; i < section.count; i++) {
 		LPCWSTR tchItem = section.nodeList[i].value;
@@ -2472,6 +2510,7 @@ void MRUList::Load() noexcept {
 		}
 	}
 
+	iFlags |= MRUStatus_Loaded;
 	iSize = n;
 	section.Free();
 }
@@ -2741,6 +2780,9 @@ DLGTEMPLATE *LoadThemedDialogTemplate(LPCWSTR lpDialogTemplateID, HINSTANCE hIns
 
 INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCWSTR lpTemplate, HWND hWndParent, DLGPROC lpDialogFunc, LPARAM dwInitParam) noexcept {
 	DLGTEMPLATE *pDlgTemplate = LoadThemedDialogTemplate(lpTemplate, hInstance);
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+	hInstance = g_exeInstance;
+#endif
 	const HWND parent = Dialog_CommandParent(hWndParent);
 	DialogHook_Start(parent == hWndParent ? DialogRefData_ThemeOnly : DialogRefData_CenterParent);
 	const INT_PTR ret = DialogBoxIndirectParam(hInstance, pDlgTemplate, parent, lpDialogFunc, dwInitParam);
@@ -2751,6 +2793,9 @@ INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCWSTR lpTemplate, HWND hWndP
 
 HWND CreateThemedDialogParam(HINSTANCE hInstance, LPCWSTR lpTemplate, HWND hWndParent, DLGPROC lpDialogFunc, LPARAM dwInitParam) noexcept {
 	DLGTEMPLATE *pDlgTemplate = LoadThemedDialogTemplate(lpTemplate, hInstance);
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+	hInstance = g_exeInstance;
+#endif
 	DialogHook_Start(DialogRefData_ThemeOnly);
 	HWND hwnd = CreateDialogIndirectParam(hInstance, pDlgTemplate, hWndParent, lpDialogFunc, dwInitParam);
 	DialogHook_Stop();

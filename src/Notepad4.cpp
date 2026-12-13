@@ -77,6 +77,7 @@ static HMONITOR hCurrentMonitor = nullptr;
 HWND	hwndEdit;
 HWND	hwndMain;
 static HMENU hmenuMain;
+HTHEME hThemeMenu = nullptr;
 static HHOOK settingsMenuHook;
 static HMENU selectedPopup;
 static UINT selectedPosition;
@@ -565,6 +566,9 @@ static void CleanUpResources(bool initialized) noexcept {
 	Scintilla_ReleaseResources();
 	DarkMode_Cleanup();
 
+	if (hThemeMenu) {
+		CloseThemeData(hThemeMenu);
+	}
 	if (hTrayIcon) {
 		DestroyIcon(hTrayIcon);
 	}
@@ -670,16 +674,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 #if NP2_ENABLE_APP_LOCALIZATION_DLL
 	g_exeInstance = hInstance;
 #endif
-#if _WIN32_WINNT < _WIN32_WINNT_WIN8
 	// Set the Windows version global variable
 	OSVERSIONINFOW version;
 	version.dwOSVersionInfoSize = sizeof(version);
 	version.dwMajorVersion = 0;
 	version.dwMinorVersion = 0;
+	version.dwBuildNumber = 0;
 	NP2_COMPILER_WARNING_PUSH
 	NP2_IGNORE_WARNING_DEPRECATED_DECLARATIONS
 	GetVersionEx(&version);
 	NP2_COMPILER_WARNING_POP
+#if _WIN32_WINNT < _WIN32_WINNT_WIN8
 	g_uWinVer = (version.dwMajorVersion << 8) | version.dwMinorVersion;
 #endif
 
@@ -821,9 +826,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 #endif
 	Scintilla_RegisterClasses(hInstance);
 
+	DarkMode_Init(version);
 	// Load Settings
 	LoadSettings();
-	DarkMode_Init();
+	if (DarkMode_IsActive()) {
+		DarkMode_SetAppDarkMode(TRUE);
+	}
 
 	if (!InitApplication(hInstance)) {
 		CleanUpResources(false);
@@ -898,9 +906,13 @@ BOOL InitApplication(HINSTANCE hInstance) noexcept {
 	wc.cbClsExtra	 = 0;
 	wc.cbWndExtra	 = 0;
 	wc.hInstance	 = hInstance;
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+	wc.hIcon		 = LoadIcon(g_exeInstance, MAKEINTRESOURCE(IDR_MAINWND));
+#else
 	wc.hIcon		 = LoadIcon(hInstance, MAKEINTRESOURCE(IDR_MAINWND));
+#endif
 	wc.hCursor		 = LoadCursor(nullptr, IDC_ARROW);
-	wc.hbrBackground = AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
+	wc.hbrBackground = DarkMode_GetBackgroundBrush();
 	wc.lpszMenuName	 = MAKEINTRESOURCE(IDR_MAINWND);
 	wc.lpszClassName = wchWndClass;
 	wc.hIconSm       = nullptr;
@@ -1343,6 +1355,17 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 	case WM_WINDOWPOSCHANGING:
 		return DefWindowProc(hwnd, umsg, wParam, lParam);
 
+	case WM_NCACTIVATE:
+	case WM_NCPAINT: {
+		const LRESULT result = DefWindowProc(hwnd, umsg, wParam, lParam);
+		if (Chrome_GetPalette().enabled) {
+			Chrome_DrawMenuBar();
+		} else {
+			DarkMode_DrawUAHMenuNCBottomLine(hwnd);
+		}
+		return result;
+	}
+
 	case WM_WINDOWPOSCHANGED: {
 		HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
 		if (monitor != hCurrentMonitor) {
@@ -1357,18 +1380,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 	case WM_CREATE:
 		return MsgCreate(hwnd, wParam, lParam);
 
-	case WM_NCPAINT:
-	case WM_NCACTIVATE: {
-		const LRESULT result = DefWindowProc(hwnd, umsg, wParam, lParam);
-		Chrome_DrawMenuBar();
-		return result;
-	}
-
 	case APPM_CHROME_REFRESH:
 		if (syncNativeMenuTheme && !settingsMenuHook) {
 			syncNativeMenuTheme = false;
 			const auto palette = Chrome_GetPalette();
-			Chrome_SetNativeMenuTheme(palette.enabled && StyleTheme_IsDark(np2StyleTheme));
+			Chrome_SetNativeMenuTheme(palette.enabled ? StyleTheme_IsDark(styleThemeActive) : (DarkMode_IsActive() != FALSE));
 			DrawMenuBar(hwnd);
 			RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
 		}
@@ -1448,7 +1464,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 
 	case WM_SETTINGCHANGE:
 		bitmapCache.Invalidate();
-		// TODO: detect system theme and high contrast mode changes
+		DarkMode_HandleSettingChange(hwnd, lParam);
 		SendMessage(hwndEdit, WM_SETTINGCHANGE, wParam, lParam);
 		Style_SetLexer(pLexCurrent, false); // override base elements
 		break;
@@ -1715,6 +1731,13 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 			Personal_ApplyPendingMenuState(hwnd);
 		}
 		return wParam;
+
+	case WM_UAHDRAWMENU:
+	case WM_UAHDRAWMENUITEM:
+		if (Chrome_GetPalette().enabled) {
+			return DefWindowProc(hwnd, umsg, wParam, lParam);
+		}
+		return DarkMode_DrawUAHMenu(hwnd, umsg, wParam, lParam);
 
 	case WM_NOTIFY:
 		return MsgNotify(hwnd, wParam, lParam);
@@ -2060,6 +2083,9 @@ void EditCreate(HWND hwndParent) noexcept {
 	hwndEdit = hwnd;
 	InitScintillaHandle(hwnd);
 	//SciInitThemes(hwnd);
+	if (DarkMode_IsActive()) {
+		DarkMode_UseDarkScrollBar(hwnd);
+	}
 	if (bEditLayoutRTL) {
 		SetWindowLayoutRTL(hwnd, true);
 	}
@@ -2187,6 +2213,9 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	g_uCurrentDPI = GetWindowDPI(hwnd);
 	hmenuMain = GetMenu(hwnd);
 	hCurrentMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+	if (DarkMode_IsActive()) {
+		DarkMode_SetDarkTitleBar(hwnd, TRUE);
+	}
 	Style_DetectBaseFontSize(hCurrentMonitor);
 
 	// Setup edit control
@@ -2226,9 +2255,7 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	// File MRU
 	const int flags = MRUFlags_FilePath | (static_cast<int>(flagRelativeFileMRU) * MRUFlags_RelativePath) | (static_cast<int>(flagPortableMyDocs) * MRUFlags_PortableMyDocs);
-	mruFile.Init(MRU_KEY_RECENT_FILES, iMaxRecentFiles, flags, bSaveRecentFiles);
-	mruFind.Init(MRU_KEY_RECENT_FIND, MRU_MAXITEMS, MRUFlags_QuoteValue, bSaveFindReplace);
-	mruReplace.Init(MRU_KEY_RECENT_REPLACE, MRU_MAXITEMS, MRUFlags_QuoteValue, bSaveFindReplace);
+	mruFile.Init(MRU_KEY_RECENT_FILES, iMaxRecentFiles, flags, false);
 	return 0;
 }
 
@@ -2273,12 +2300,13 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 
 	if (internalBitmap) {
 		HBITMAP hbmpCopy = static_cast<HBITMAP>(CopyImage(hbmp, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
+		const COLORREF backColor = DarkMode_GetRebarBackColor();
 		// StopWatch watch;
 		// watch.Start();
 		const ChromePalette palette = Chrome_GetPalette();
-		const COLORREF disabledTint = palette.enabled && StyleTheme_IsDark(np2StyleTheme)
-			? Chrome_MixColor(palette.toolbar, palette.text, 54) : GetSysColor(COLOR_3DFACE);
-		const bool fProcessed = BitmapAlphaBlend(hbmpCopy, disabledTint, 0x60);
+		const COLORREF disabledTint = palette.enabled && StyleTheme_IsDark(styleThemeActive)
+			? Chrome_MixColor(palette.toolbar, palette.text, 54) : backColor;
+		const bool fProcessed = BitmapAlphaBlend(hbmpCopy, disabledTint, palette.enabled ? 0x60 : 0x80);
 		// watch.Stop();
 		// watch.ShowLog("BitmapAlphaBlend");
 		if (fProcessed) {
@@ -2367,6 +2395,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	GetWindowRect(hwndReBar, &rc);
 	cyReBar = rc.bottom - rc.top;
 	cyReBarFrame = bIsAppThemed ? 0 : 2;
+	DarkMode_ApplyToBars(hwndToolbar, hwndReBar, hwndStatus);
 	Chrome_ApplyTheme();
 }
 
@@ -2416,11 +2445,11 @@ static BOOL CALLBACK MoveTrackedMenu(HWND popup, LPARAM parameter) noexcept {
 }
 
 static void ApplyStyleTheme(HWND hwnd, int theme) noexcept {
-	if (theme == np2StyleTheme) return;
+	if (theme == styleThemeSetting) return;
 	const int menuIndex = activeMenuBarIndex;
 	RECT before{};
 	const bool anchored = menuIndex >= 0 && GetMenuItemRect(hwnd, hmenuMain, menuIndex, &before);
-	Style_OnStyleThemeChanged(theme);
+	Style_OnStyleThemeChanged(hwnd, theme);
 	RecreateBars(hwnd, g_hInstance);
 	RECT client{};
 	GetClientRect(hwnd, &client);
@@ -2444,7 +2473,7 @@ static void Chrome_DrawMenuBar() noexcept {
 static void Chrome_ApplyTheme() noexcept {
 	Chrome_LoadPalette();
 	const ChromePalette palette = Chrome_GetPalette();
-	const bool dark = palette.enabled && StyleTheme_IsDark(np2StyleTheme);
+	const bool dark = palette.enabled ? StyleTheme_IsDark(styleThemeActive) : (DarkMode_IsActive() != FALSE);
 	GlobalSearch_ApplyTheme();
 	Chrome_SetMenuBarOwnerDraw(hmenuMain);
 	Chrome_ApplyPopupMenus(hmenuMain);
@@ -2561,6 +2590,10 @@ void MsgDPIChanged(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	const Sci_Line iVisTopLine = SciCall_GetFirstVisibleLine();
 	const Sci_Line iDocTopLine = SciCall_DocLineFromVisible(iVisTopLine);
 
+	if (hThemeMenu) {
+		CloseThemeData(hThemeMenu);
+		hThemeMenu = nullptr;
+	}
 	bitmapCache.Invalidate();
 	// recreate toolbar and statusbar
 	RecreateBars(hwnd, g_hInstance);
@@ -2599,6 +2632,10 @@ void MsgThemeChanged(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	UNREFERENCED_PARAMETER(wParam);
 	UNREFERENCED_PARAMETER(lParam);
 
+	if (hThemeMenu) {
+		CloseThemeData(hThemeMenu);
+		hThemeMenu = nullptr;
+	}
 	// reinitialize edit frame
 	DWORD dwExStyle = GetWindowExStyle(hwndEdit);
 	if (IsAppThemed()) {
@@ -2907,8 +2944,6 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	i = IDM_LINEENDINGS_CRLF + iCurrentEOLMode;
 	CheckMenuRadioItem(hmenu, IDM_LINEENDINGS_CRLF, IDM_LINEENDINGS_LF, i, MF_BYCOMMAND);
 
-	EnableCmd(hmenu, IDM_FILE_RECENT, (mruFile.iSize > 0));
-
 	EnableCmd(hmenu, IDM_EDIT_UNDO, SciCall_CanUndo());
 	EnableCmd(hmenu, IDM_EDIT_REDO, SciCall_CanRedo());
 
@@ -3058,22 +3093,23 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckCmd(hmenu, IDM_CLOSE_BACKUP, backupSettingsOnExit);
 	CheckCmd(hmenu, IDM_PERSONAL_WEBDAV, bPersonalWebDAV);
 	CheckCmd(hmenu, IDM_VIEW_USEDEFAULT_CODESTYLE, pLexCurrent->bUseDefaultCodeStyle);
-	CheckCmd(hmenu, IDM_VIEW_STYLE_THEME_DEFAULT, np2StyleTheme == StyleTheme_Default);
-	CheckCmd(hmenu, IDM_VIEW_STYLE_THEME_DARK, np2StyleTheme == StyleTheme_Dark);
-	CheckCmd(hmenu, IDM_STYLE_SOLARIZED_LIGHT, np2StyleTheme == StyleTheme_SolarizedLight);
-	CheckCmd(hmenu, IDM_STYLE_TANGO_WARM_DARK, np2StyleTheme == StyleTheme_TangoWarmDark);
-	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_DARK, np2StyleTheme == StyleTheme_GruvboxDark);
-	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_LIGHT, np2StyleTheme == StyleTheme_GruvboxLight);
+	i = (styleThemeSetting >= StyleTheme_System && styleThemeSetting <= StyleTheme_Dark)
+		? (IDM_VIEW_STYLE_THEME_SYSTEM + 1 + styleThemeSetting) : 0;
+	CheckMenuRadioItem(hmenu, IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_DARK, i, MF_BYCOMMAND);
+	CheckCmd(hmenu, IDM_STYLE_SOLARIZED_LIGHT, styleThemeSetting == StyleTheme_SolarizedLight);
+	CheckCmd(hmenu, IDM_STYLE_TANGO_WARM_DARK, styleThemeSetting == StyleTheme_TangoWarmDark);
+	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_DARK, styleThemeSetting == StyleTheme_GruvboxDark);
+	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_LIGHT, styleThemeSetting == StyleTheme_GruvboxLight);
 	for (int theme = StyleTheme_GraphiteLight; theme <= StyleTheme_PresetMax; ++theme) {
-		CheckCmd(hmenu, IDM_THEME_GRAPHITELIGHT + theme - StyleTheme_GraphiteLight, np2StyleTheme == theme);
+		CheckCmd(hmenu, IDM_THEME_GRAPHITELIGHT + theme - StyleTheme_GraphiteLight, styleThemeSetting == theme);
 	}
 	for (int theme = StyleTheme_Custom1; theme <= StyleTheme_Custom3; ++theme) {
 		const UINT command = IDM_THEME_CUSTOM1 + theme - StyleTheme_Custom1;
 		EnableCmd(hmenu, command, ThemePreset_Exists(theme));
-		CheckCmd(hmenu, command, np2StyleTheme == theme);
+		CheckCmd(hmenu, command, styleThemeSetting == theme);
 	}
-	EnableCmd(hmenu, IDM_VIEW_SCHEME_CONFIG, StyleTheme_IsCustom(np2StyleTheme));
-	EnableCmd(hmenu, IDM_VIEW_USEDEFAULT_CODESTYLE, StyleTheme_IsCustom(np2StyleTheme));
+	EnableCmd(hmenu, IDM_VIEW_SCHEME_CONFIG, StyleTheme_IsCustom(styleThemeActive));
+	EnableCmd(hmenu, IDM_VIEW_USEDEFAULT_CODESTYLE, StyleTheme_IsCustom(styleThemeActive));
 
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
@@ -3458,26 +3494,22 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		break;
 
 	case IDM_FILE_PAGESETUP:
-		EditPrintSetup(hwndEdit);
+		EditPrintSetup(hwnd);
 		break;
 
 	case IDT_FILE_PRINT:
 	case IDM_FILE_PRINT: {
 		SHFILEINFO shfi;
-		WCHAR *pszTitle;
-		WCHAR tchUntitled[128];
 		const auto action = (LOWORD(wParam) == IDM_FILE_PRINT)? static_cast<NotepadReplacementAction>(lParam) : NotepadReplacementAction_None;
 
 		if (StrNotEmpty(szCurFile)) {
 			SHGetFileInfo2(szCurFile, 0, &shfi, sizeof(SHFILEINFO), SHGFI_DISPLAYNAME);
-			pszTitle = shfi.szDisplayName;
 		} else {
-			GetString(IDS_UNTITLED, tchUntitled, COUNTOF(tchUntitled));
-			pszTitle = tchUntitled;
+			GetString(IDS_UNTITLED, shfi.szDisplayName, COUNTOF(shfi.szDisplayName));
 		}
 
-		if (!EditPrint(hwndEdit, pszTitle, static_cast<int>(action) & TRUE)) {
-			MsgBoxWarn(MB_OK, IDS_PRINT_ERROR, pszTitle);
+		if (!EditPrint(hwnd, shfi.szDisplayName, static_cast<int>(action) & TRUE)) {
+			MsgBoxWarn(MB_OK, IDS_PRINT_ERROR, shfi.szDisplayName);
 		} else if (action > NotepadReplacementAction_Default) {
 			SendWMCommand(hwnd, IDM_FILE_EXIT);
 		}
@@ -3515,24 +3547,21 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	break;
 
 	case IDT_FILE_OPENFAV:
-	case IDM_FILE_OPENFAV:
-		if (FileSave(FileSaveFlag_Ask)) {
-			WCHAR tchSelItem[MAX_PATH];
+	case IDM_FILE_OPENFAV: {
+		WCHAR tchSelItem[MAX_PATH];
+		if (FavoritesDlg(hwnd, tchSelItem)) {
+			PathGetLnkPath(tchSelItem, tchSelItem);
+			if (PathIsDirectory(tchSelItem)) {
+				WCHAR tchFile[MAX_PATH];
 
-			if (FavoritesDlg(hwnd, tchSelItem)) {
-				PathGetLnkPath(tchSelItem, tchSelItem);
-				if (PathIsDirectory(tchSelItem)) {
-					WCHAR tchFile[MAX_PATH];
-
-					if (OpenFileDlg(tchFile, COUNTOF(tchFile), tchSelItem)) {
-						FileLoad(FileLoadFlag_DontSave, tchFile);
-					}
-				} else {
-					FileLoad(FileLoadFlag_DontSave, tchSelItem);
+				if (OpenFileDlg(tchFile, COUNTOF(tchFile), tchSelItem)) {
+					FileLoad(FileLoadFlag_Default, tchFile);
 				}
+			} else {
+				FileLoad(FileLoadFlag_Default, tchSelItem);
 			}
 		}
-		break;
+	} break;
 
 	case IDT_FILE_ADDTOFAV:
 	case IDM_FILE_ADDTOFAV:
@@ -3561,16 +3590,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	}
 	break;
 
-	case IDM_FILE_RECENT:
-		if (mruFile.iSize > 0) {
-			if (FileSave(FileSaveFlag_Ask)) {
-				WCHAR tchFile[MAX_PATH];
-				if (FileMRUDlg(hwnd, tchFile)) {
-					FileLoad(FileLoadFlag_DontSave, tchFile);
-				}
-			}
+	case IDM_FILE_RECENT: {
+		WCHAR tchFile[MAX_PATH];
+		if (FileMRUDlg(hwnd, tchFile)) {
+			FileLoad(FileLoadFlag_Default, tchFile);
 		}
-		break;
+	} break;
 
 	case IDT_FILE_EXIT:
 	case IDM_FILE_EXIT:
@@ -3717,7 +3742,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 	case IDM_EDIT_COPYADD:
 		bLastCopyFromMe = true;
-		EditCopyAppend(hwndEdit);
+		EditCopyAppend(hwnd);
 		UpdateToolbar();
 		break;
 
@@ -4143,20 +4168,17 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case CMD_COPYFILENAME:
 	case CMD_COPYPATHNAME: {
 		SHFILEINFO shfi;
-		WCHAR *pszInsert;
-		WCHAR tchUntitled[MAX_PATH];
+		WCHAR *pszInsert = shfi.szDisplayName;
 
 		const int cmd = LOWORD(wParam);
 		if (StrNotEmpty(szCurFile)) {
 			if (cmd == IDM_EDIT_INSERT_FILENAME || cmd == CMD_COPYFILENAME || cmd == CMD_INSERTFILENAME_NOEXT || cmd == CMD_COPYFILENAME_NOEXT) {
 				SHGetFileInfo2(szCurFile, 0, &shfi, sizeof(SHFILEINFO), SHGFI_DISPLAYNAME);
-				pszInsert = shfi.szDisplayName;
 			} else {
 				pszInsert = szCurFile;
 			}
 		} else {
-			GetString(IDS_UNTITLED, tchUntitled, COUNTOF(tchUntitled));
-			pszInsert = tchUntitled;
+			GetString(IDS_UNTITLED, shfi.szDisplayName, COUNTOF(shfi.szDisplayName));
 		}
 		if (cmd == CMD_INSERTFILENAME_NOEXT || cmd == CMD_COPYFILENAME_NOEXT) {
 			PathRemoveExtension(pszInsert);
@@ -4316,12 +4338,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDM_EDIT_REPLACE: {
 		const bool bReplace = (LOWORD(wParam) == IDM_EDIT_REPLACE) || (LOWORD(wParam) == IDT_EDIT_REPLACE);
 		if (hDlgFindReplace == nullptr) {
-			hDlgFindReplace = EditFindReplaceDlg(hwndEdit, efrData, bReplace);
+			hDlgFindReplace = EditFindReplaceDlg(hwnd, efrData, bReplace);
 		} else {
 			if (bReplace != (GetDlgItem(hDlgFindReplace, IDC_REPLACETEXT) != nullptr)) {
 				SendWMCommand(hDlgFindReplace, IDC_TOGGLEFINDREPLACE);
 				DestroyWindow(hDlgFindReplace);
-				hDlgFindReplace = EditFindReplaceDlg(hwndEdit, efrData, bReplace);
+				hDlgFindReplace = EditFindReplaceDlg(hwnd, efrData, bReplace);
 			} else {
 				SetForegroundWindow(hDlgFindReplace);
 				SendMessage(hDlgFindReplace, APPM_COPYDATA, 0, 0);
@@ -4386,7 +4408,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		break;
 
 	case IDM_EDIT_GOTOLINE:
-		EditLineNumDlg(hwndEdit);
+		EditLineNumDlg(hwnd);
 		break;
 
 	//case IDM_EDIT_NAVIGATE_BACKWARD:
@@ -4405,25 +4427,26 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDT_VIEW_SCHEME:
 	case IDM_VIEW_SCHEME:
 	case IDM_VIEW_SCHEME_FAVORITE:
-		Style_SelectLexerDlg(hwndEdit, LOWORD(wParam) == IDM_VIEW_SCHEME_FAVORITE);
+		Style_SelectLexerDlg(hwnd, LOWORD(wParam) == IDM_VIEW_SCHEME_FAVORITE);
 		break;
 
 	case IDT_VIEW_SCHEMECONFIG:
 	case IDM_VIEW_SCHEME_CONFIG:
-		if (StyleTheme_IsCustom(np2StyleTheme)) {
-			Style_ConfigDlg(hwndEdit);
+		if (StyleTheme_IsCustom(styleThemeActive)) {
+			Style_ConfigDlg(hwnd);
 			break;
 		}
 		SendWMCommand(hwnd, IDM_THEME_EDIT_COLORS);
 		break;
 
 	case IDM_VIEW_USEDEFAULT_CODESTYLE:
-		if (StyleTheme_IsCustom(np2StyleTheme)) Style_ToggleUseDefaultCodeStyle();
+		if (StyleTheme_IsCustom(styleThemeActive)) Style_ToggleUseDefaultCodeStyle();
 		break;
 
-	case IDM_VIEW_STYLE_THEME_DEFAULT:
+	case IDM_VIEW_STYLE_THEME_SYSTEM:
+	case IDM_VIEW_STYLE_THEME_LIGHT:
 	case IDM_VIEW_STYLE_THEME_DARK:
-		ApplyStyleTheme(hwnd, LOWORD(wParam) - IDM_VIEW_STYLE_THEME_DEFAULT);
+		ApplyStyleTheme(hwnd, LOWORD(wParam) - IDM_VIEW_STYLE_THEME_LIGHT);
 		break;
 	case IDM_THEME_CUSTOM1:
 	case IDM_THEME_CUSTOM2:
@@ -4480,7 +4503,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDM_VIEW_DEFAULT_CODE_FONT:
 	case IDM_VIEW_DEFAULT_TEXT_FONT:
 		// Font selection is independent of the preset/custom theme choice.
-		Style_SetDefaultFont(hwndEdit, LOWORD(wParam) == IDM_VIEW_DEFAULT_CODE_FONT);
+		Style_SetDefaultFont(hwnd, LOWORD(wParam) == IDM_VIEW_DEFAULT_CODE_FONT);
 		break;
 
 	case IDT_VIEW_WORDWRAP:
@@ -5366,8 +5389,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 					if (IDYES == MsgBoxWarn(MB_YESNO, IDS_ERR_MRUDLG)) {
 						mruFile.DeleteFileFromStore(path, index);
 					}
-				} else if (FileSave(FileSaveFlag_Ask)) {
-					FileLoad(FileLoadFlag_DontSave, path);
+				} else {
+					FileLoad(FileLoadFlag_Default, path);
 				}
 			}
 		}
@@ -5717,7 +5740,11 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 	case IDC_TOOLBAR:
 		switch (pnmh->code) {
+		case TBN_BEGINADJUST:
+			DialogHook_Start(DialogRefData_CustomizeToolbar);
+			break;
 		case TBN_ENDADJUST:
+			DialogHook_Stop();
 			UpdateToolbar();
 			break;
 
@@ -5747,6 +5774,9 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 			HMENU subMenu = nullptr;
 			if (lpTbNotify->iItem == IDT_FILE_OPEN) {
 				static_assert(IDM_RECENT_HISTORY_START + MRU_MAXITEMS == IDM_RECENT_HISTORY_END);
+				if (bSaveRecentFiles && !mruFile.Loaded()) {
+					mruFile.Load();
+				}
 				if (mruFile.iSize <= 0) {
 					return TBDDRET_TREATPRESSED;
 				}
@@ -5778,6 +5808,9 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 			DestroyMenu(hmenu);
 		}
 		return FALSE;
+
+		case NM_CUSTOMDRAW:
+			return DarkMode_ToolbarCustomDraw(lParam);
 		}
 		break;
 
@@ -5807,7 +5840,7 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 			LPNMMOUSE pnmm = AsPointer<LPNMMOUSE>(lParam);
 			switch (pnmm->dwItemSpec) {
 			case StatusItem_Line:
-				EditLineNumDlg(hwndEdit);
+				EditLineNumDlg(hwnd);
 				return TRUE;
 
 			case StatusItem_Find:
@@ -8135,19 +8168,23 @@ static bool FileSaveTo(FileSaveFlag saveFlag, const TabPendingSave *authorized) 
 			}
 			InstallFileWatching(false);
 			if (PathEqual(szCurFile, szIniFile)) {
+				const UINT previous = g_DarkModeStatus;
 				LoadFlags();
 				LoadSettings();
 				if (bSaveRecentFiles) {
 					mruFile.Reload();
 				}
-				if (bSaveFindReplace) {
+				if (bSaveFindReplace && mruFind.Initialized()) {
 					mruFind.Reload();
 					mruReplace.Reload();
 				}
-				if (np2StyleTheme == StyleTheme_Default) {
+				if (previous != g_DarkModeStatus) {
+					DarkMode_OnDarkModeChange(hwndMain);
+				}
+				if (styleThemeActive == StyleTheme_Light) {
 					Style_LoadAll(static_cast<StyleLoadFlag>(StyleLoadFlag_Reload | StyleLoadFlag_Apply));
 				}
-			} else if (StyleTheme_IsCustom(np2StyleTheme) && PathEqual(szCurFile, Style_GetThemeFilePath())) {
+			} else if (StyleTheme_IsCustom(styleThemeActive) && PathEqual(szCurFile, Style_GetThemeFilePath())) {
 				ThemePreset_RefreshSlots();
 				Style_LoadAll(static_cast<StyleLoadFlag>(StyleLoadFlag_Reload | StyleLoadFlag_Apply));
 				Chrome_ApplyTheme();

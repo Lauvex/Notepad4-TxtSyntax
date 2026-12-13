@@ -120,7 +120,7 @@ std::wstring BaseWebDAVURL(LPCWSTR url);
 std::wstring ChildWebDAVURL(LPCWSTR url);
 
 void ApplyWebDAVDialogTheme(HWND dialog) noexcept {
-	const bool dark = StyleTheme_IsDark(np2StyleTheme);
+	const bool dark = StyleTheme_IsDark(styleThemeActive);
 	PersonalTheme_ApplyFrame(dialog);
 	for (HWND child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
 		SetWindowTheme(child, dark ? L"DarkMode_Explorer" : nullptr, nullptr);

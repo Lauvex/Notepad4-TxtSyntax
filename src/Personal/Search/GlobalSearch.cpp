@@ -81,7 +81,7 @@ std::vector<std::wstring> g_searchHistory;
 bool g_scopeMenu = true, g_scopeTabs = true, g_scopeText = true, g_scopeRecent = true;
 
 void ApplyDialogTheme(HWND dialog) noexcept {
-	const bool dark = StyleTheme_IsDark(np2StyleTheme);
+	const bool dark = StyleTheme_IsDark(styleThemeActive);
 	HWND query = GetDlgItem(dialog, IDC_GLOBAL_QUERY);
 	HWND tree = GetDlgItem(dialog, IDC_GLOBAL_TREE);
 	const auto *ctx = reinterpret_cast<const SearchContext *>(GetWindowLongPtrW(dialog, DWLP_USER));
@@ -580,7 +580,7 @@ LRESULT CALLBACK QuerySubclassProc(HWND edit, UINT message, WPARAM wParam, LPARA
 		return 0;
 	}
 	if (message == WM_NCDESTROY) RemoveWindowSubclass(edit, QuerySubclassProc, subclassId);
-	if (message == WM_PAINT && StyleTheme_IsDark(np2StyleTheme) && GetWindowTextLengthW(edit) == 0) {
+	if (message == WM_PAINT && StyleTheme_IsDark(styleThemeActive) && GetWindowTextLengthW(edit) == 0) {
 		const LRESULT result = DefSubclassProc(edit, message, wParam, lParam);
 		HDC dc = GetDC(edit);
 		if (dc) {

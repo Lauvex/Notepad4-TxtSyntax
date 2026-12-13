@@ -10,7 +10,7 @@
 
 ---
 
-**Notepad4 TxtSyntax** 基于 [Notepad4 v26.10r6392](https://github.com/zufuliu/notepad4/releases/tag/v26.10r6392)，补充了编辑纯文本、整理笔记和管理编辑器设置时需要的功能。界面提供简体中文和英文。
+**Notepad4 TxtSyntax** 基于 [Notepad4 v26.12r6496](https://github.com/zufuliu/notepad4/releases/tag/v26.12r6496)，补充了编辑纯文本、整理笔记和管理编辑器设置时需要的功能。界面提供简体中文和英文。
 
 > **开发版提示**：个人版仍在持续修改，**可能存在 bug**。升级前请保留 `Documents\Notepad4-TxtSyntax\Config` 和 `Backups`；遇到问题请附上版本号、复现步骤和截图。
 
@@ -106,7 +106,7 @@
 | 设置 | 默认值 |
 | --- | --- |
 | `.txt` 的语法高亮 | TXT Syntax |
-| 菜单布局和界面主题 | 按功能分组的菜单、官方浅色主题 |
+| 菜单布局和界面主题 | 按功能分组的菜单、跟随系统 |
 | 多标签页、全局搜索、恢复标签页 | 开启 |
 | 退出时备份设置 | 开启，有变化时生成本地备份 |
 | WebDAV | 功能开启；未填写地址时不会上传 |
@@ -198,7 +198,7 @@ locale\zh-Hans\matepath.dll
 License.txt / readme.md / version.txt
 ```
 
-发布用 ZIP 命名为 `Notepad4-TxtSyntax-v26.10r6392-win64.zip`，附带 [TXT Syntax 的 MIT 许可](licenses/TXT-Syntax-MIT.txt) 和根目录的 `License.txt`。
+发布用 ZIP 命名为 `Notepad4-TxtSyntax-v26.12r6496-win64.zip`，附带 [TXT Syntax 的 MIT 许可](licenses/TXT-Syntax-MIT.txt) 和根目录的 `License.txt`。
 
 ## 已知限制
 

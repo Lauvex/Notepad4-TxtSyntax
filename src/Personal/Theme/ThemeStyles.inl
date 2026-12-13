@@ -2,7 +2,7 @@
 // Included by Styles.cpp so it can reuse the upstream style parser/statics.
 
 LPCWSTR Style_GetThemeFilePath() noexcept {
-	return ThemePreset_GetPath(np2StyleTheme, true);
+	return ThemePreset_GetPath(styleThemeActive, true);
 }
 
 void Style_LoadTabSettings(LPCEDITLEXER pLex) noexcept {
@@ -34,7 +34,7 @@ static inline void SaveLexTabSettings(IniSectionBuilder &section, LPCEDITLEXER p
 }
 
 static void Style_LoadOneEx(PEDITLEXER pLex, IniSectionParser &section, WCHAR *pIniSectionBuf, int cchIniSection) noexcept {
-	pLex->iStyleTheme = static_cast<uint8_t>(np2StyleTheme);
+	pLex->iStyleTheme = static_cast<uint8_t>(styleThemeActive);
 	LPCWSTR themePath = Style_GetThemeFilePath();
 	GetPrivateProfileSection(pLex->pszName, pIniSectionBuf, cchIniSection, themePath);
 
@@ -50,14 +50,14 @@ static void Style_LoadOneEx(PEDITLEXER pLex, IniSectionParser &section, WCHAR *p
 		L"fore:#0060A0", L"fore:#B00050", L"fore:#A06000",
 		L"fore:#A46000", L"fore:#800080", L"fore:#606060"
 	};
-	const int base = ThemePreset_GetBase(np2StyleTheme);
+	const int base = ThemePreset_GetBase(styleThemeActive);
 	const PersonalTheme *theme = GetPersonalTheme(base);
-	const bool dark = StyleTheme_IsDark(np2StyleTheme);
+	const bool dark = StyleTheme_IsDark(styleThemeActive);
 	const unsigned muted = theme ? ColorToRGBHex(Chrome_MixColor(
 		ColorFromRGBHex(theme->text), ColorFromRGBHex(theme->editorBack), 28)) : 0;
 	WCHAR themeStyle[MAX_EDITSTYLE_VALUE_SIZE]{};
 	IniSectionParser inherited{};
-	if (StyleTheme_IsCustom(np2StyleTheme)) {
+	if (StyleTheme_IsCustom(styleThemeActive)) {
 		LPWSTR buffer = inherited.Init(128, cchIniSection);
 		GetPrivateProfileSectionW(pLex->pszName, buffer, cchIniSection, ThemePreset_GetPath(base, true));
 		if (!*buffer && theme && dark && pLex != &lexGlobal && pLex != &lexTxtSyntax) {

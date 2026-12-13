@@ -20,6 +20,7 @@
 #include "Dialogs.h"
 #include "Notepad4.h"
 #include "Styles.h"
+#include "DarkMode.h"
 #include "Personal/Theme/PersonalThemes.h"
 #include "resource.h"
 
@@ -74,6 +75,7 @@ int ThemePreset_GetBase(int theme) noexcept {
 }
 
 bool StyleTheme_IsDark(int theme) noexcept {
+	if (theme < StyleTheme_Light) return false;
 	theme = ThemePreset_GetBase(theme);
 	return theme == StyleTheme_Dark || theme == StyleTheme_TangoWarmDark || theme == StyleTheme_GruvboxDark
 		|| (theme >= StyleTheme_GraphiteLight && (theme - StyleTheme_GraphiteLight) % 2 != 0);
@@ -108,9 +110,9 @@ bool ThemePreset_Create(int slot, int preset) noexcept {
 }
 
 static ChromePalette Chrome_DefaultPalette() noexcept {
-	const int base = ThemePreset_GetBase(np2StyleTheme);
+	const int base = ThemePreset_GetBase(styleThemeActive);
 	if (const PersonalTheme *theme = GetPersonalTheme(base)) {
-		const bool dark = StyleTheme_IsDark(np2StyleTheme);
+		const bool dark = StyleTheme_IsDark(styleThemeActive);
 		const auto rgb = [](unsigned color) { return ColorFromRGBHex(color); };
 		const COLORREF text = rgb(theme->text);
 		const COLORREF menu = rgb(theme->menu);
@@ -137,15 +139,15 @@ static ChromePalette Chrome_DefaultPalette() noexcept {
 
 static ChromePalette Chrome_PresetPalette() noexcept {
 	ChromePalette palette = Chrome_DefaultPalette();
-	const int base = ThemePreset_GetBase(np2StyleTheme);
-	if (StyleTheme_IsCustom(np2StyleTheme) && !palette.enabled) {
+	const int base = ThemePreset_GetBase(styleThemeActive);
+	if (StyleTheme_IsCustom(styleThemeActive) && !palette.enabled) {
 		palette = {true, GetSysColor(COLOR_3DFACE), GetSysColor(COLOR_MENU), GetSysColor(COLOR_3DFACE),
 			GetSysColor(COLOR_3DFACE), GetSysColor(COLOR_WINDOWTEXT), GetSysColor(COLOR_3DSHADOW),
 			GetSysColor(COLOR_3DLIGHT), GetSysColor(COLOR_3DFACE)};
 	}
-	if (palette.enabled && (StyleTheme_IsCustom(np2StyleTheme) || base >= StyleTheme_SolarizedLight)
+	if (palette.enabled && (StyleTheme_IsCustom(styleThemeActive) || base >= StyleTheme_SolarizedLight)
 		&& !GetPersonalTheme(base)) {
-		const bool dark = StyleTheme_IsDark(np2StyleTheme);
+		const bool dark = StyleTheme_IsDark(styleThemeActive);
 		palette.popupSelection = dark ? palette.hover
 			: base == StyleTheme_GruvboxLight ? RGB(99, 73, 43) : RGB(62, 86, 91);
 		if (palette.tabs == CLR_INVALID) palette.tabs = palette.menu;
@@ -161,7 +163,7 @@ static ChromePalette chromePalette;
 static const ChromePalette *chromePreviewPalette;
 
 ChromePalette Chrome_GetEditablePalette() noexcept {
-	return chromePaletteTheme == np2StyleTheme ? chromePalette : Chrome_PresetPalette();
+	return chromePaletteTheme == styleThemeActive ? chromePalette : Chrome_PresetPalette();
 }
 
 void Chrome_PreviewPalette(const ChromePalette *palette) noexcept {
@@ -178,8 +180,8 @@ ChromePalette Chrome_GetPalette() noexcept {
 
 void Chrome_LoadPalette() noexcept {
 	chromePalette = Chrome_PresetPalette();
-	chromePaletteTheme = np2StyleTheme;
-	if (!StyleTheme_IsCustom(np2StyleTheme)) return;
+	chromePaletteTheme = styleThemeActive;
+	if (!StyleTheme_IsCustom(styleThemeActive)) return;
 	const LPCWSTR path = Style_GetThemeFilePath();
 	for (const auto &entry : chromeColorSettings) {
 		WCHAR value[9]{};
@@ -321,7 +323,7 @@ bool Chrome_DrawPopupItem(const DRAWITEMSTRUCT *item) noexcept {
 	const bool disabled = (item->itemState & (ODS_DISABLED | ODS_GRAYED)) != 0;
 	const COLORREF background = palette.enabled ? palette.menu : GetSysColor(COLOR_MENU);
 	// Windows draws the submenu arrow in white for highlighted owner-drawn items.
-	const bool darkSelection = palette.enabled && selected && !StyleTheme_IsDark(np2StyleTheme);
+	const bool darkSelection = palette.enabled && selected && !StyleTheme_IsDark(styleThemeActive);
 	const COLORREF highlight = palette.enabled
 		? (palette.popupSelection != CLR_INVALID ? palette.popupSelection : palette.hover)
 		: GetSysColor(COLOR_MENUHILIGHT);
@@ -448,13 +450,12 @@ void Chrome_DrawMenuBarItem(HMENU menu, const DRAWITEMSTRUCT *item) noexcept {
 }
 
 bool PersonalTheme_IsDark() noexcept {
-	return Chrome_GetPalette().enabled && StyleTheme_IsDark(np2StyleTheme);
+	return StyleTheme_IsDark(styleThemeActive);
 }
 
 // 弹窗只区分深浅两套固定配色，不再跟随主题配色（palette.dialog 等字段不再参与弹窗绘制）。
 PersonalDialogColors PersonalTheme_DialogColors() noexcept {
-	const ChromePalette palette = Chrome_GetPalette();
-	if (palette.enabled && StyleTheme_IsDark(np2StyleTheme)) return {RGB(38, 38, 38), RGB(28, 28, 28), RGB(245, 245, 245), RGB(106, 106, 106)};
+	if (PersonalTheme_IsDark()) return {RGB(38, 38, 38), RGB(28, 28, 28), RGB(245, 245, 245), RGB(106, 106, 106)};
 	return {GetSysColor(COLOR_3DFACE), GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), GetSysColor(COLOR_3DSHADOW)};
 }
 
@@ -476,8 +477,7 @@ static void SetWindowFrameColors(HWND hwnd, BOOL dark, COLORREF caption, COLORRE
 static constexpr COLORREF SystemFrameColor = 0xFFFFFFFF;
 
 void PersonalTheme_ApplyFrame(HWND hwnd) noexcept {
-	const ChromePalette palette = Chrome_GetPalette();
-	const bool dark = palette.enabled && StyleTheme_IsDark(np2StyleTheme);
+	const bool dark = PersonalTheme_IsDark();
 	// 弹窗标题栏只随深浅切换，颜色交给系统绘制。
 	SetWindowFrameColors(hwnd, dark, SystemFrameColor, SystemFrameColor, SystemFrameColor);
 }
@@ -496,7 +496,7 @@ LRESULT PersonalTheme_DrawButton(const NMHDR *event) noexcept {
 	if (!event || event->code != NM_CUSTOMDRAW) return -1;
 	const ChromePalette palette = Chrome_GetPalette();
 	// 浅色弹窗使用系统原生按钮，仅深色弹窗自绘。
-	if (!palette.enabled || !StyleTheme_IsDark(np2StyleTheme)) return -1;
+	if (!palette.enabled || !StyleTheme_IsDark(styleThemeActive)) return -1;
 	WCHAR windowClass[16]{};
 	GetClassNameW(event->hwndFrom, windowClass, COUNTOF(windowClass));
 	const LONG_PTR options = GetWindowLongPtrW(event->hwndFrom, GWL_STYLE);
@@ -581,26 +581,12 @@ void Chrome_UpdatePopupBackground(HMENU menu) noexcept {
 
 void Chrome_SetNativeMenuTheme(bool dark, HWND owner, HWND toolbar, HWND rebar, HWND status, HWND tabs,
 	HWND edit) noexcept {
-	HMODULE theme = GetModuleHandleW(L"uxtheme.dll");
-	if (theme) {
-		using SetPreferredAppModeFn = int (WINAPI *)(int);
-		using FlushMenuThemesFn = void (WINAPI *)();
-		using AllowDarkModeForWindowFn = bool (WINAPI *)(HWND, bool);
-		if (auto setMode = reinterpret_cast<SetPreferredAppModeFn>(GetProcAddress(theme, MAKEINTRESOURCEA(135)))) {
-			setMode(dark ? 2 : 3);
-		}
-		if (auto allowWindow = reinterpret_cast<AllowDarkModeForWindowFn>(GetProcAddress(theme, MAKEINTRESOURCEA(133)))) {
-			if (owner) allowWindow(owner, dark);
-			if (toolbar) allowWindow(toolbar, dark);
-			if (rebar) allowWindow(rebar, dark);
-			if (status) allowWindow(status, dark);
-			if (tabs) allowWindow(tabs, dark);
-			if (edit) allowWindow(edit, dark);
-		}
-		if (auto flushMenus = reinterpret_cast<FlushMenuThemesFn>(GetProcAddress(theme, MAKEINTRESOURCEA(136)))) {
-			flushMenus();
-		}
-	}
+	UNREFERENCED_PARAMETER(owner);
+	UNREFERENCED_PARAMETER(toolbar);
+	UNREFERENCED_PARAMETER(rebar);
+	UNREFERENCED_PARAMETER(status);
+	UNREFERENCED_PARAMETER(tabs);
+	DarkMode_SetAppDarkMode(dark);
 	if (edit) SetWindowTheme(edit, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
 }
 

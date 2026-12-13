@@ -63,4 +63,5 @@ git tag personal-v26.11rXXXX-1
 
 | 日期 | 官方基线 | 个人默认分支 | 备注 |
 | --- | --- | --- | --- |
+| 2026-12-13 | `v26.12r6496`（`c86217e8`） | `sync/v26.12r6496` | 同步上游 Scintilla 5.7.0 与 Win10/11 原生深色模式底座；默认主题对齐为跟随系统，个人扩展主题与官方 3 选项分层共存 |
 | 2026-12-05 | `v26.10r6392`（`46405bb8`） | `personal/rebuild-v26.10r6392` | 当前基线；标签 UI/会话、个人资源、`Personal.ini` schema、设置窗口与默认配置产出已落地；`Notepad4.cpp` 仍有约 1086 行集成偏离；个人主题默认样式已迁入 `Personal/Theme/ThemeStyles.inl` |
