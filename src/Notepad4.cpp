@@ -2029,7 +2029,6 @@ void EditCreate(HWND hwndParent) noexcept {
 						  nullptr);
 	hwndEdit = hwnd;
 	InitScintillaHandle(hwnd);
-	DarkMode_AttachEditScrollBar(hwndEdit);
 	//SciInitThemes(hwnd);
 	if (DarkMode_IsActive()) {
 		DarkMode_UseDarkScrollBar(hwnd);
@@ -2161,8 +2160,8 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	g_uCurrentDPI = GetWindowDPI(hwnd);
 	hmenuMain = GetMenu(hwnd);
 	hCurrentMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-	if (DarkMode_IsActive()) {
-		DarkMode_SetDarkTitleBar(hwnd, TRUE);
+	if (DarkMode_IsActive() || PersonalTheme_ShellColors().active) {
+		DarkMode_SetDarkTitleBar(hwnd, DarkMode_IsActive());
 	}
 	Style_DetectBaseFontSize(hCurrentMonitor);
 
@@ -2386,7 +2385,6 @@ static void ApplyStyleTheme(HWND hwnd, int theme) noexcept {
 	MsgSize(hwnd, SIZE_RESTORED, MAKELPARAM(client.right, client.bottom));
 	PersonalTheme_RefreshUI();
 	RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
-	RedrawWindow(hwndEdit, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
 }
 
 static void PersonalTheme_RefreshUI() noexcept {
@@ -2449,6 +2447,7 @@ static void ApplyRestoredSettings(HWND hwnd, bool editor, bool themes) noexcept 
 	}
 	if (editor || themes) {
 		Style_LoadAll(static_cast<StyleLoadFlag>(StyleLoadFlag_Reload | StyleLoadFlag_Apply));
+		DarkMode_SetDarkTitleBar(hwnd, DarkMode_IsActive());
 		RecreateBars(hwnd, g_hInstance, !editor);
 		UpdateLineNumberWidth();
 		UpdateBookmarkMarginWidth();
