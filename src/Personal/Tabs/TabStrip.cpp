@@ -98,29 +98,45 @@ static void PaintButton(HDC dc, RECT bounds, COLORREF back, COLORREF accent, boo
 	FrameRect(dc, &bounds, brush);
 }
 
-void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool flashPin, int hoveredButton, int pressedButton) noexcept {
+COLORREF TabBar_StripBackgroundColor() noexcept {
+	const COLORREF editorBack = SciCall_StyleGetBack(STYLE_DEFAULT);
+	if (PersonalTheme_IsDark()) {
+		return Chrome_MixColor(editorBack, RGB(0, 0, 0), 34);
+	}
+	return RGB(232, 234, 238);
+}
+
+void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool flashPin, bool hoveredTab, int hoveredButton, int pressedButton) noexcept {
 	const bool selected = (item->itemState & ODS_SELECTED) != 0;
+	const bool dark = PersonalTheme_IsDark();
 	const auto colors = PersonalTheme_DialogColors();
 	const COLORREF editorBack = SciCall_StyleGetBack(STYLE_DEFAULT);
-	const COLORREF strip = colors.panel;
-	const COLORREF background = selected ? editorBack : hoveredButton ? Chrome_MixColor(strip, editorBack, 50) : strip;
-	const COLORREF foreground = selected ? SciCall_StyleGetFore(STYLE_DEFAULT) : colors.text;
-	const COLORREF accent = GetSysColor(COLOR_HIGHLIGHT);
-	const COLORREF separator = Chrome_MixColor(strip, foreground, 24);
+	const COLORREF strip = TabBar_StripBackgroundColor();
+	const COLORREF background = selected ? editorBack : hoveredTab ? Chrome_MixColor(strip, editorBack, dark ? 55 : 60) : strip;
+	const COLORREF foreground = selected ? SciCall_StyleGetFore(STYLE_DEFAULT) : Chrome_MixColor(strip, colors.text, dark ? 70 : 75);
+	const COLORREF accent = dark ? RGB(76, 154, 255) : GetSysColor(COLOR_HIGHLIGHT);
+	const COLORREF separator = Chrome_MixColor(strip, foreground, 22);
 	const RECT bounds = item->rcItem;
 	HDC dc = item->hDC;
 	const HBRUSH brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
-	RECT body{bounds.left, bounds.top + Scale(1), bounds.right - Scale(1), bounds.bottom};
+	RECT body{bounds.left, bounds.top, bounds.right, bounds.bottom};
 	SetDCBrushColor(dc, background);
 	FillRect(dc, &body, brush);
 	if (selected) {
 		SetDCBrushColor(dc, accent);
-		RECT line{body.left, body.top, body.right, body.top + Scale(2)};
-		FillRect(dc, &line, brush);
+		RECT topLine{body.left, body.top, body.right, body.top + Scale(2)};
+		FillRect(dc, &topLine, brush);
+		SetDCBrushColor(dc, separator);
+		RECT leftLine{body.left, body.top + Scale(2), body.left + 1, body.bottom};
+		RECT rightLine{body.right - 1, body.top + Scale(2), body.right, body.bottom};
+		FillRect(dc, &leftLine, brush);
+		FillRect(dc, &rightLine, brush);
 	} else {
 		SetDCBrushColor(dc, separator);
-		RECT line{bounds.right - 1, bounds.top + Scale(5), bounds.right, bounds.bottom - Scale(5)};
-		FillRect(dc, &line, brush);
+		RECT sepLine{bounds.right - 1, bounds.top + Scale(6), bounds.right, bounds.bottom - Scale(6)};
+		RECT bottomLine{bounds.left, bounds.bottom - 1, bounds.right, bounds.bottom};
+		FillRect(dc, &sepLine, brush);
+		FillRect(dc, &bottomLine, brush);
 	}
 
 	WCHAR label[MAX_PATH + 8]{};
@@ -128,36 +144,60 @@ void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool 
 	tab.pszText = label;
 	tab.cchTextMax = COUNTOF(label);
 	TabCtrl_GetItem(tabBar, static_cast<int>(item->itemID), &tab);
+	const bool modified = label[0] == L'*' && label[1] == L' ';
+	LPCWSTR displayText = modified ? label + 2 : label;
 	RECT pin{}, close{};
 	TabBar_ButtonRects(bounds, pin, close);
-	RECT text{bounds.left + Scale(8), bounds.top, pin.left - Scale(2), bounds.bottom};
+	const bool showPin = pinned || hoveredTab || flashPin;
+	const bool showDot = modified && !hoveredTab && pressedButton == 0;
+	const bool showClose = !showDot && (selected || hoveredTab || pinned);
+	const int textRight = showPin ? (pin.left - Scale(2)) : (showDot || showClose ? (close.left - Scale(2)) : (bounds.right - Scale(6)));
+	RECT text{bounds.left + Scale(8), bounds.top, textRight, bounds.bottom};
 	SetBkMode(dc, TRANSPARENT);
 	SetTextColor(dc, foreground);
-	if (text.left < text.right) DrawTextW(dc, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+	if (text.left < text.right) DrawTextW(dc, displayText, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 	if (close.left >= close.right) return;
 
-	const bool closeHot = !pinned && (hoveredButton == 2 || pressedButton == 2);
-	const COLORREF closeAccent = PersonalTheme_IsDark() ? RGB(235, 120, 130) : RGB(168, 44, 55);
-	const COLORREF closeColor = pinned ? Chrome_MixColor(background, foreground, 45) : closeHot ? closeAccent : foreground;
-	const COLORREF pinColor = pinned ? foreground : Chrome_MixColor(background, foreground, 70);
-	PaintButton(dc, pin, background, foreground, hoveredButton == 1, pressedButton == 1, flashPin);
-	PaintButton(dc, close, background, closeHot ? closeAccent : foreground, hoveredButton == 2, pressedButton == 2, false);
 	const int penWidth = std::max(1, Scale(1));
-	const int x = (pin.left + pin.right) / 2;
-	const int y = (pin.top + pin.bottom) / 2;
-	const int head = std::min(Scale(4), static_cast<int>((pin.right - pin.left) / 2));
-	HPEN pen = CreatePen(PS_SOLID, penWidth, pinColor);
-	const HGDIOBJ oldPen = SelectObject(dc, pen);
-	SetDCBrushColor(dc, pinColor);
-	const HGDIOBJ oldBrush = SelectObject(dc, pinned ? brush : GetStockObject(NULL_BRUSH));
-	POINT shape[] = {{x - head, y - Scale(5)}, {x + head, y - Scale(5)}, {x + Scale(2), y - Scale(1)},
-		{x + head, y + Scale(1)}, {x - head, y + Scale(1)}, {x - Scale(2), y - Scale(1)}};
-	Polygon(dc, shape, COUNTOF(shape));
-	MoveToEx(dc, x, y + Scale(1), nullptr);
-	LineTo(dc, x, y + Scale(6));
-	SelectObject(dc, oldBrush);
-	SelectObject(dc, oldPen);
-	DeleteObject(pen);
+	if (showPin) {
+		const COLORREF pinColor = pinned ? foreground : Chrome_MixColor(background, foreground, 70);
+		PaintButton(dc, pin, background, foreground, hoveredButton == 1, pressedButton == 1, flashPin);
+		const int x = (pin.left + pin.right) / 2;
+		const int y = (pin.top + pin.bottom) / 2;
+		const int head = std::min(Scale(4), static_cast<int>((pin.right - pin.left) / 2));
+		HPEN pen = CreatePen(PS_SOLID, penWidth, pinColor);
+		const HGDIOBJ oldPen = SelectObject(dc, pen);
+		SetDCBrushColor(dc, pinColor);
+		const HGDIOBJ oldBrush = SelectObject(dc, pinned ? brush : GetStockObject(NULL_BRUSH));
+		POINT shape[] = {{x - head, y - Scale(5)}, {x + head, y - Scale(5)}, {x + Scale(2), y - Scale(1)},
+			{x + head, y + Scale(1)}, {x - head, y + Scale(1)}, {x - Scale(2), y - Scale(1)}};
+		Polygon(dc, shape, COUNTOF(shape));
+		MoveToEx(dc, x, y + Scale(1), nullptr);
+		LineTo(dc, x, y + Scale(6));
+		SelectObject(dc, oldBrush);
+		SelectObject(dc, oldPen);
+		DeleteObject(pen);
+	}
+
+	if (showDot) {
+		const COLORREF dotColor = dark ? RGB(230, 180, 80) : accent;
+		const int cx = (close.left + close.right) / 2;
+		const int cy = (close.top + close.bottom) / 2;
+		const int radius = std::max(3, Scale(3));
+		SetDCBrushColor(dc, dotColor);
+		const HGDIOBJ oldBrush = SelectObject(dc, brush);
+		const HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+		Ellipse(dc, cx - radius, cy - radius, cx + radius + 1, cy + radius + 1);
+		SelectObject(dc, oldPen);
+		SelectObject(dc, oldBrush);
+		return;
+	}
+	if (!showClose) return;
+
+	const bool closeHot = !pinned && (hoveredButton == 2 || pressedButton == 2);
+	const COLORREF closeAccent = dark ? RGB(235, 120, 130) : RGB(168, 44, 55);
+	const COLORREF closeColor = pinned ? Chrome_MixColor(background, foreground, 45) : closeHot ? closeAccent : foreground;
+	PaintButton(dc, close, background, closeHot ? closeAccent : foreground, hoveredButton == 2, pressedButton == 2, false);
 
 	// Work in half pixels so the center stays exact for both odd and even button sizes.
 	const int centerX2 = close.left + close.right - 1;

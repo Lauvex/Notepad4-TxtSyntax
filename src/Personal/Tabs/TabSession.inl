@@ -8,6 +8,22 @@ struct ClosedTab {
 };
 static std::vector<ClosedTab> closedTabs;
 
+static bool Tabs_IsBarVisible() noexcept {
+	return tabsReady && hwndTabBar && (!bHideSingleTab || documentTabs.size() > 1);
+}
+
+static void Tabs_SyncBarVisibility() noexcept {
+	if (!hwndTabBar) return;
+	const bool show = Tabs_IsBarVisible();
+	const bool visible = IsWindowVisible(hwndTabBar) != FALSE;
+	if (show != visible) {
+		ShowWindow(hwndTabBar, show ? SW_SHOW : SW_HIDE);
+		RECT rc{};
+		GetClientRect(hwndMain, &rc);
+		SendMessage(hwndMain, WM_SIZE, SIZE_RESTORED, MAKELPARAM(rc.right, rc.bottom));
+	}
+}
+
 static void Tabs_FlashPin(size_t index) noexcept {
 	if (!hwndTabBar || index >= documentTabs.size()) return;
 	tabPinFlashIndex = static_cast<int>(index);
@@ -250,6 +266,7 @@ static void Tabs_Initialize() noexcept {
 	GetClientRect(hwndMain, &rc);
 	SendMessage(hwndMain, WM_SIZE, SIZE_RESTORED, MAKELPARAM(rc.right, rc.bottom));
 	TabBar_UpdateLayout(hwndTabBar);
+	Tabs_SyncBarVisibility();
 	PersonalTheme_RefreshUI();
 	SetPropW(hwndMain, TabSessionWindowProperty, reinterpret_cast<HANDLE>(1));
 }
@@ -358,6 +375,7 @@ static bool Tabs_OpenDocument(FileLoadFlag flag, LPCWSTR path) {
 		Tabs_RefreshActiveLabel();
 		TabCtrl_SetCurSel(hwndTabBar, static_cast<int>(activeTabIndex));
 		TabBar_UpdateLayout(hwndTabBar);
+		Tabs_SyncBarVisibility();
 	} else {
 		TabCtrl_DeleteItem(hwndTabBar, static_cast<int>(activeTabIndex));
 		tabWorkspace.Current().editor.ReleaseDocument();
@@ -411,6 +429,7 @@ static bool Tabs_CloseAt(size_t closing) {
 		if (closing < activeTabIndex) --activeTabIndex;
 		TabCtrl_SetCurSel(hwndTabBar, static_cast<int>(activeTabIndex));
 		TabBar_UpdateLayout(hwndTabBar);
+		Tabs_SyncBarVisibility();
 	}
 	if (*closingPath) {
 		closedTabs.push_back({closingPath, closingPinned});

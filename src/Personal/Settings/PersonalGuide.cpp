@@ -144,6 +144,7 @@ void FormatGuide(HWND dialog, HWND edit, const GuideText &guide) {
 }
 
 INT_PTR CALLBACK PersonalGuideProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
+	UNREFERENCED_PARAMETER(lParam);
 	if (message == WM_INITDIALOG) {
 		const HWND edit = GetDlgItem(dialog, IDC_PERSONAL_GUIDE_TEXT);
 		if (!edit) {

@@ -89,6 +89,7 @@ static bool bPendingMenuLayout;
 static bool bPendingTabsToggle;
 static void Personal_ApplyPendingMenuState(HWND hwnd) noexcept;
 static bool bPersonalTabs;
+static bool bHideSingleTab;
 static bool bPersonalSearch;
 static bool backupSettingsOnExit;
 static bool bPersonalWebDAV;
@@ -153,6 +154,7 @@ static void PersonalSettings_SaveTabSession(PersonalSettingsValues &values) noex
 static void PersonalSettings_SaveCurrent() noexcept {
 	PersonalSettingsValues values;
 	values.tabs = bPersonalTabs;
+	values.hideSingleTab = bHideSingleTab;
 	values.search = bPersonalSearch;
 	values.menuLayout = bPersonalMenuLayout;
 	values.backupOnExit = backupSettingsOnExit;
@@ -711,6 +713,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 		PersonalSettingsValues personal;
 		PersonalSettings_Load(szIniFile, personal);
 		bPersonalTabs = personal.tabs;
+		bHideSingleTab = personal.hideSingleTab;
 		bPersonalSearch = personal.search;
 		bPersonalMenuLayout = personal.menuLayout;
 		backupSettingsOnExit = personal.backupOnExit;
@@ -2575,7 +2578,7 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		cy -= (rc.bottom - rc.top);
 	}
 
-	if (tabsReady && hwndTabBar) {
+	if (Tabs_IsBarVisible()) {
 		const int height = TabBar_Height();
 		SetWindowPos(hwndTabBar, nullptr, 0, y, cx, height, SWP_NOZORDER | SWP_NOACTIVATE);
 		TabBar_UpdateLayout(hwndTabBar);
@@ -2957,6 +2960,8 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckCmd(hmenu, IDM_VIEW_SHOW_FOLDING, bShowCodeFolding);
 	CheckCmd(hmenu, IDM_PERSONAL_MENU_LAYOUT, bPersonalMenuLayout);
 	CheckCmd(hmenu, IDM_PERSONAL_TABS, bPersonalTabs);
+	CheckCmd(hmenu, IDM_PERSONAL_HIDE_SINGLE_TAB, bHideSingleTab);
+	EnableCmd(hmenu, IDM_PERSONAL_HIDE_SINGLE_TAB, bPersonalTabs);
 	EnableCmd(hmenu, IDM_TAB_CLOSE, tabsReady);
 	EnableCmd(hmenu, IDM_TAB_REOPEN, tabsReady);
 	CheckCmd(hmenu, IDM_PERSONAL_SEARCH, bPersonalSearch);
@@ -5937,6 +5942,7 @@ void LoadSettings() noexcept {
 		PersonalSettings_Load(szIniFile, personal);
 		bPersonalMenuLayout = personal.menuLayout;
 		bPersonalTabs = personal.tabs;
+		bHideSingleTab = personal.hideSingleTab;
 		bPersonalSearch = personal.search;
 		backupSettingsOnExit = personal.backupOnExit;
 		bPersonalWebDAV = personal.webdavEnabled;

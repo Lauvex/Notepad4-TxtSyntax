@@ -132,6 +132,7 @@ void AddLayoutSwitch(HMENU settings, bool custom, bool chinese) noexcept {
 	HMENU features = CreatePopupMenu();
 	if (features) {
 		AppendMenuW(features, MF_STRING, IDM_PERSONAL_TABS, chinese ? L"多标签页" : L"Multiple Tabs");
+		AppendMenuW(features, MF_STRING, IDM_PERSONAL_HIDE_SINGLE_TAB, chinese ? L"单标签时隐藏标签栏" : L"Hide Tab Bar for Single Tab");
 		AppendMenuW(features, MF_STRING, IDM_PERSONAL_SEARCH, chinese ? L"全局搜索" : L"Global Search");
 		AppendMenuW(features, MF_STRING, IDM_PERSONAL_RESTORE_TABS,
 			chinese ? L"启动时恢复标签页" : L"Restore Tabs on Startup");

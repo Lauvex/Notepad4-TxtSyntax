@@ -17,6 +17,7 @@ struct PersonalSettingsValues {
 	bool searchWholeWord = false;
 	bool searchRegex = false;
 	bool restoreTabs = true;
+	bool hideSingleTab = false;
 	WCHAR sessionTabs[8192]{};
 	WCHAR searchHistory[4096]{};
 	bool searchScopeMenu = true, searchScopeTabs = true, searchScopeText = true, searchScopeRecent = true;

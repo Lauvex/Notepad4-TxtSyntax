@@ -40,7 +40,7 @@ static constexpr ToggleDefault toggleDefaults[] = {
 	{IDM_VIEW_SHOWWHITESPACE, false}, {IDM_VIEW_SHOWEOLS, false}, {IDM_VIEW_SHOWINDENTGUIDES, false},
 	{IDM_VIEW_WORDWRAP, true}, {IDM_VIEW_WORDWRAPSYMBOLS, false},
 	{IDM_VIEW_TOOLBAR, true}, {IDM_VIEW_STATUSBAR, true},
-	{IDM_PERSONAL_SEARCH, true}, {IDM_PERSONAL_TABS, true},
+	{IDM_PERSONAL_SEARCH, true}, {IDM_PERSONAL_TABS, true}, {IDM_PERSONAL_HIDE_SINGLE_TAB, false},
 	{IDM_PERSONAL_MENU_LAYOUT, MenuLayout_DefaultGrouped}, {IDM_CLOSE_BACKUP, true},
 };
 static const ToggleDefault *ToggleFor(UINT command) noexcept {
@@ -199,6 +199,7 @@ constexpr SettingEntry fileSettings[] = {
 };
 constexpr SettingEntry windowSettings[] = {
 	{IDM_PERSONAL_TABS, {L"Open files in tabs in the existing window when possible.", L"打开文件时尽量复用已有窗口，以标签页显示。"}},
+	{IDM_PERSONAL_HIDE_SINGLE_TAB, {L"Hide the tab bar when only one document is open.", L"仅打开一个文档时自动隐藏标签栏。"}},
 	{IDM_VIEW_REUSEWINDOW}, {IDM_VIEW_SINGLEFILEINSTANCE}, {IDM_VIEW_ALWAYSONTOP}, {IDM_VIEW_MINTOTRAY},
 	{IDM_VIEW_STICKY_WINDOW_POSITION}, {IDM_VIEW_SHOWFILENAMEONLY}, {IDM_VIEW_NOESCFUNC},
 	{IDM_VIEW_FULLSCREEN_ON_START}, {IDM_VIEW_FULLSCREEN_HIDE_TITLE},
@@ -279,6 +280,7 @@ bool SettingsDialog_KeepMenuOpen(UINT command) noexcept {
 	switch (command) {
 	case IDM_PERSONAL_MENU_LAYOUT:
 	case IDM_PERSONAL_TABS:
+	case IDM_PERSONAL_HIDE_SINGLE_TAB:
 		return true;
 	default:
 		return Settings_IsSwitch(command);

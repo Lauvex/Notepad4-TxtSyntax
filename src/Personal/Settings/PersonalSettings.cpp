@@ -42,6 +42,7 @@ constexpr Entry entries[] = {
 	{L"GlobalSearchWholeWord", Kind::Bool, offsetof(PersonalSettingsValues, searchWholeWord), false, nullptr, 0},
 	{L"GlobalSearchRegex", Kind::Bool, offsetof(PersonalSettingsValues, searchRegex), false, nullptr, 0},
 	{L"RestoreTabs", Kind::Bool, offsetof(PersonalSettingsValues, restoreTabs), true, nullptr, 0},
+	{L"HideSingleTab", Kind::Bool, offsetof(PersonalSettingsValues, hideSingleTab), false, nullptr, 0},
 	{L"SessionTabs", Kind::String, offsetof(PersonalSettingsValues, sessionTabs), false, L"", 8192},
 	{L"SearchHistory", Kind::String, offsetof(PersonalSettingsValues, searchHistory), false, L"", 4096},
 	{L"SearchScopeMenu", Kind::Bool, offsetof(PersonalSettingsValues, searchScopeMenu), true, nullptr, 0},

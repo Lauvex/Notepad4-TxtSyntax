@@ -41,15 +41,17 @@ constexpr UINT_PTR ID_TAB_PIN_FLASH = 0x7F21;
 TabBarUiHost g_host{};
 HWND g_tabBar;
 bool g_resetDragState;
+int g_hoveredTabIndex = -1;
 }
 
 void TabBarUi_DrawItem(const DRAWITEMSTRUCT *item) noexcept {
 	if (!item || !g_host.workspace || item->itemID >= g_host.workspace->documents.size()) return;
 	const int index = static_cast<int>(item->itemID);
 	const bool flashPin = tabPinFlashIndex == index && !(tabPinFlashStep & 1);
+	const bool hoveredTab = g_hoveredTabIndex == index;
 	const int hoveredButton = tabButtonHoverIndex == index ? tabButtonHoverKind : 0;
 	const int pressedButton = tabButtonPressedIndex == index && hoveredButton == tabButtonPressedKind ? tabButtonPressedKind : 0;
-	TabBar_DrawItem(g_tabBar, item, g_host.workspace->documents[index].pinned, flashPin, hoveredButton, pressedButton);
+	TabBar_DrawItem(g_tabBar, item, g_host.workspace->documents[index].pinned, flashPin, hoveredTab, hoveredButton, pressedButton);
 }
 
 static LRESULT CALLBACK TooltipProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
@@ -264,11 +266,13 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 	}
 	if (message == WM_MOUSEMOVE) {
 		POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+		const int hotTab = layout.HitTab(point);
 		int index = -1;
 		const int kind = TabBar_HitButton(layout, point, index);
 		const bool overflow = PtInRect(&layout.overflow, point);
-		if (index != tabButtonHoverIndex || kind != tabButtonHoverKind || overflow != overflowHover) {
+		if (hotTab != g_hoveredTabIndex || index != tabButtonHoverIndex || kind != tabButtonHoverKind || overflow != overflowHover) {
 			if (hwndTabTooltip) SendMessageW(hwndTabTooltip, TTM_POP, 0, 0);
+			g_hoveredTabIndex = hotTab;
 			tabButtonHoverIndex = index;
 			tabButtonHoverKind = kind;
 			overflowHover = overflow;
@@ -279,6 +283,7 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		TrackMouseEvent(&tracking);
 	} else if (message == WM_MOUSELEAVE) {
 		Tabs_ActionTip();
+		g_hoveredTabIndex = -1;
 		tabButtonHoverIndex = -1;
 		tabButtonHoverKind = 0;
 		overflowHover = false;
@@ -303,9 +308,13 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		HGDIOBJ oldBitmap = bitmap ? SelectObject(buffer, bitmap) : nullptr;
 		HDC dc = bitmap ? buffer : target;
 		const auto colors = PersonalTheme_DialogColors();
-		HBRUSH brush = CreateSolidBrush(colors.panel);
+		const COLORREF strip = TabBar_StripBackgroundColor();
+		HBRUSH brush = CreateSolidBrush(strip);
 		FillRect(dc, &client, brush);
 		DeleteObject(brush);
+		SetDCBrushColor(dc, Chrome_MixColor(strip, colors.text, 22));
+		RECT bottomRule{client.left, client.bottom - 1, client.right, client.bottom};
+		FillRect(dc, &bottomRule, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 		HGDIOBJ previousFont = hTabFont ? SelectObject(dc, hTabFont) : nullptr;
 		const auto draw = [&](int index, int offset) {
 			DRAWITEMSTRUCT item{};

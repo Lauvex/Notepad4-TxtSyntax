@@ -63,6 +63,11 @@ static bool Personal_HandleCommand(HWND hwnd, UINT command) noexcept {
 		}
 		Personal_ToggleTabs(hwnd);
 		return true;
+	case IDM_PERSONAL_HIDE_SINGLE_TAB:
+		bHideSingleTab = !bHideSingleTab;
+		Tabs_SyncBarVisibility();
+		PersonalSettings_SaveCurrent();
+		return true;
 	case IDM_TAB_CLOSE:
 		if (tabsReady) Tabs_CloseCurrent();
 		return true;

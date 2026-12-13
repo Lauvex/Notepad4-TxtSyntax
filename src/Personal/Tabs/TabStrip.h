@@ -19,4 +19,5 @@ int TabBar_HitButton(const TabBarLayout &layout, POINT point, int &index) noexce
 bool TabBar_Scroll(HWND tabBar, int steps) noexcept;
 void TabBar_EnsureVisible(HWND tabBar, int index) noexcept;
 void TabBar_UpdateLayout(HWND tabBar) noexcept;
-void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool flashPin, int hoveredButton, int pressedButton) noexcept;
+COLORREF TabBar_StripBackgroundColor() noexcept;
+void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool flashPin, bool hoveredTab, int hoveredButton, int pressedButton) noexcept;
