@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Helpers.h"
+#include "DarkMode.h"
 #include "resource.h"
 #include "Personal/Resources/Personal_res.h"
 #include "Personal/Theme/PersonalThemes.h"
@@ -31,8 +32,7 @@ void AddLine(GuideText &guide, LPCWSTR line, bool heading = false) noexcept {
 }
 
 bool IsChineseUI() noexcept {
-	const LANGID language = uiLanguage == LANG_USER_DEFAULT ? GetUserDefaultUILanguage() : uiLanguage;
-	return PRIMARYLANGID(language) == LANG_CHINESE && !IsChineseTraditionalSubLang(SUBLANGID(language));
+	return Personal_IsChineseUI();
 }
 
 GuideText BuildGuide(bool chinese) {
@@ -152,7 +152,7 @@ INT_PTR CALLBACK PersonalGuideProc(HWND dialog, UINT message, WPARAM wParam, LPA
 		}
 		const GuideText guide = BuildGuide(IsChineseUI());
 		FormatGuide(dialog, edit, guide);
-		PersonalTheme_ApplyFrame(dialog);
+		DarkMode_SetDarkTitleBar(dialog, PersonalTheme_IsDark());
 		CenterDlgInParent(dialog);
 		SetFocus(edit);
 		return TRUE;
@@ -166,15 +166,7 @@ INT_PTR CALLBACK PersonalGuideProc(HWND dialog, UINT message, WPARAM wParam, LPA
 		return TRUE;
 	}
 	if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT) {
-		if (!Chrome_GetPalette().enabled) return FALSE;
-		return static_cast<INT_PTR>(PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam)));
-	}
-	if (message == WM_NOTIFY) {
-		const LRESULT draw = PersonalTheme_DrawButton(reinterpret_cast<const NMHDR *>(lParam));
-		if (draw != -1) {
-			SetWindowLongPtrW(dialog, DWLP_MSGRESULT, draw);
-			return TRUE;
-		}
+		return FALSE;
 	}
 	return FALSE;
 }

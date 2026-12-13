@@ -754,10 +754,9 @@ void Style_Load() noexcept {
 	iDefaultLexerIndex = Style_GetMatchLexerIndex(iValue + NP2LEX_TEXTFILE);
 
 	iValue = section.GetInt(L"StyleTheme", StyleTheme_AppDefault);
-	ThemePreset_RefreshSlots();
 	iValue = clamp<int>(iValue, StyleTheme_System, StyleTheme_Max);
 	if (iValue != StyleTheme_System && !ThemePreset_Exists(iValue)) {
-		iValue = StyleTheme_Light;
+		iValue = StyleTheme_AppDefault;
 	}
 	styleThemeSetting = iValue;
 	styleThemeActive = DarkMode_ResolveStyleTheme(iValue);
@@ -790,43 +789,6 @@ void Style_Load() noexcept {
 	section.Free();
 }
 
-
-// Personal: theme editor palette helpers live in src/Personal/Theme/ThemePalette.inl.
-#include "Personal/Theme/ThemePalette.inl"
-
-bool Style_CopyLegacyTheme(int preset, LPCWSTR target) noexcept {
-	const LPCWSTR source = ThemePreset_GetPath(preset, false);
-	if (PathEqual(source, ThemePreset_GetPath(preset, true))) return true;
-	constexpr int capacity = MAX_INI_SECTION_SIZE_STYLES;
-	LPWSTR buffer = static_cast<LPWSTR>(NP2HeapAlloc(capacity * sizeof(WCHAR)));
-	auto copy = [&](LPCWSTR name) noexcept {
-		const DWORD used = GetPrivateProfileSectionW(name, buffer, capacity, source);
-		return used < capacity - 2 && (!used || WritePrivateProfileSectionW(name, buffer, target));
-	};
-	bool ok = copy(L"Interface Colors") && copy(INI_SECTION_NAME_CUSTOM_COLORS);
-	for (UINT i = 0; ok && i < ALL_LEXER_COUNT; ++i) ok = copy(pLexArray[i]->pszName);
-	NP2HeapFree(buffer);
-	return ok;
-}
-
-bool Style_InitThemeFile() noexcept {
-	if (!StyleTheme_IsCustom(styleThemeActive) || !ThemePreset_Exists(styleThemeActive)) return false;
-	const LPCWSTR path = Style_GetThemeFilePath();
-	if (!CreateIniFile(path) || !Chrome_InitPaletteFile(path)) return false;
-	constexpr PEDITLEXER editableSchemes[] = {&lexGlobal, &lexTxtSyntax};
-	for (PEDITLEXER lexer : editableSchemes) {
-		if (!IsStyleLoaded(lexer)) Style_LoadOne(lexer);
-		for (UINT i = 0; i < lexer->iStyleCount; ++i) {
-			const LPCWSTR key = lexer->Styles[i].pszName;
-			WCHAR value[2]{};
-			GetPrivateProfileStringW(lexer->pszName, key, L"\x01", value, COUNTOF(value), path);
-			const LPCWSTR style = lexer->GetStyleValue(i);
-			if (*value == L'\x01' && StrNotEmpty(style)
-				&& !WritePrivateProfileStringW(lexer->pszName, key, style, path)) return false;
-		}
-	}
-	return true;
-}
 
 void Style_LoadAll(StyleLoadFlag loadFlag) noexcept {
 	IniSectionParser section;
@@ -903,7 +865,7 @@ void Style_Save() noexcept {
 		fStylesModified &= ~STYLESMODIFIED_FILE_EXT;
 	}
 
-	if (!StyleTheme_IsCustom(styleThemeActive) || !(fStylesModified & (STYLESMODIFIED_COLOR | STYLESMODIFIED_STYLE_MASK))) {
+	if (!(fStylesModified & (STYLESMODIFIED_COLOR | STYLESMODIFIED_STYLE_MASK))) {
 		fStylesModified = STYLESMODIFIED_NONE;
 		NP2HeapFree(pIniSectionBuf);
 		return;
@@ -1160,15 +1122,13 @@ void Style_OnStyleThemeChanged(HWND hwndOwner, int theme) noexcept {
 		return;
 	}
 
-	Style_SavePendingThemeStyles();
+	if (fStylesModified) {
+		SaveSettingsNow(true, true);
+	}
 	styleThemeActive = theme;
 	(void)Style_GetThemeFilePath();
 	bCustomColorLoaded = false;
 	Style_SetLexer(pLexCurrent, false);
-}
-
-void Style_SavePendingThemeStyles() noexcept {
-	if (fStylesModified) SaveSettingsNow(true, true);
 }
 
 void Style_UpdateCaret() noexcept {
@@ -3739,15 +3699,6 @@ void Style_SetDefaultFont(HWND hwndOwner, bool bCode) noexcept {
 	Style_OnStyleThemeChanged(hwndOwner, styleThemeSetting);
 }
 
-static UINT_PTR CALLBACK Style_ColorPickerHook(HWND dialog, UINT message, WPARAM, LPARAM lParam) noexcept {
-	if (message == WM_INITDIALOG) {
-		const auto *picker = reinterpret_cast<const CHOOSECOLORW *>(lParam);
-		CenterDlgInParentEx(dialog, picker->hwndOwner);
-		DarkMode_ApplyDialogTheme(dialog);
-	}
-	return 0;
-}
-
 static COLORREF Style_ChooseColor(HWND hwnd, COLORREF color) noexcept {
 	CHOOSECOLOR cc;
 	memset(&cc, 0, sizeof(CHOOSECOLOR));
@@ -3755,8 +3706,7 @@ static COLORREF Style_ChooseColor(HWND hwnd, COLORREF color) noexcept {
 	cc.hwndOwner = hwnd;
 	cc.rgbResult = color;
 	cc.lpCustColors = customColor;
-	cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_SOLIDCOLOR | CC_ENABLEHOOK;
-	cc.lpfnHook = Style_ColorPickerHook;
+	cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_SOLIDCOLOR;
 	DialogHook_Start(DialogRefData_ChooseColor);
 	const BOOL result = ChooseColor(&cc);
 	DialogHook_Stop();

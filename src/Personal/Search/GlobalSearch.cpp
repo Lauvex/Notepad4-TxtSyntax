@@ -15,6 +15,7 @@
 #include <cctype>
 #include "SciCall.h"
 #include "Helpers.h"
+#include "DarkMode.h"
 #include "Personal/Search/GlobalSearch.h"
 #include "Styles.h"
 #include "Personal/Theme/PersonalThemes.h"
@@ -96,7 +97,7 @@ void ApplyDialogTheme(HWND dialog) noexcept {
 	TreeView_SetBkColor(tree, colors.field);
 	TreeView_SetTextColor(tree, colors.text);
 	TreeView_SetLineColor(tree, colors.border);
-	PersonalTheme_ApplyFrame(dialog);
+	DarkMode_SetDarkTitleBar(dialog, dark);
 	RedrawWindow(dialog, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
 
@@ -650,7 +651,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM
 	case WM_CTLCOLOREDIT:
 	case WM_CTLCOLORSTATIC:
 	case WM_CTLCOLORBTN:
-		return PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam));
+		return FALSE;
 	case WM_SIZING:
 		if (ctx) ctx->manuallySized = true;
 		return FALSE;
@@ -710,9 +711,6 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM
 		}
 		return TRUE;
 	case WM_NOTIFY:
-		if (const LRESULT draw = PersonalTheme_DrawButton(reinterpret_cast<const NMHDR *>(lParam)); draw != -1) {
-			return draw;
-		}
 		if (ctx && reinterpret_cast<NMHDR *>(lParam)->idFrom == IDC_GLOBAL_TREE
 			&& reinterpret_cast<NMHDR *>(lParam)->code == TVN_GETINFOTIPW) {
 			auto *tip = reinterpret_cast<NMTVGETINFOTIPW *>(lParam);

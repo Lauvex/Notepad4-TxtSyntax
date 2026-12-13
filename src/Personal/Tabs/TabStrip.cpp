@@ -100,14 +100,13 @@ static void PaintButton(HDC dc, RECT bounds, COLORREF back, COLORREF accent, boo
 
 void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool flashPin, int hoveredButton, int pressedButton) noexcept {
 	const bool selected = (item->itemState & ODS_SELECTED) != 0;
-	const ChromePalette palette = Chrome_GetPalette();
+	const auto colors = PersonalTheme_DialogColors();
 	const COLORREF editorBack = SciCall_StyleGetBack(STYLE_DEFAULT);
-	const COLORREF strip = palette.enabled ? (palette.tabs == CLR_INVALID ? palette.menu : palette.tabs) : GetSysColor(COLOR_3DFACE);
+	const COLORREF strip = colors.panel;
 	const COLORREF background = selected ? editorBack : hoveredButton ? Chrome_MixColor(strip, editorBack, 50) : strip;
-	const COLORREF foreground = selected ? SciCall_StyleGetFore(STYLE_DEFAULT)
-		: palette.enabled ? palette.text : GetSysColor(COLOR_BTNTEXT);
-	const COLORREF accent = palette.enabled && palette.popupSelection != CLR_INVALID ? palette.popupSelection : GetSysColor(COLOR_HIGHLIGHT);
-	const COLORREF separator = palette.enabled ? palette.border : Chrome_MixColor(strip, foreground, 24);
+	const COLORREF foreground = selected ? SciCall_StyleGetFore(STYLE_DEFAULT) : colors.text;
+	const COLORREF accent = GetSysColor(COLOR_HIGHLIGHT);
+	const COLORREF separator = Chrome_MixColor(strip, foreground, 24);
 	const RECT bounds = item->rcItem;
 	HDC dc = item->hDC;
 	const HBRUSH brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));

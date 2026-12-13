@@ -36,11 +36,7 @@ extern LANGID uiLanguage;
 namespace {
 
 bool ChineseUI() noexcept {
-	const LANGID language = uiLanguage == LANG_USER_DEFAULT ? GetUserDefaultUILanguage() : uiLanguage;
-	return PRIMARYLANGID(language) == LANG_CHINESE
-		&& SUBLANGID(language) != SUBLANG_CHINESE_TRADITIONAL
-		&& SUBLANGID(language) != SUBLANG_CHINESE_HONGKONG
-		&& SUBLANGID(language) != SUBLANG_CHINESE_MACAU;
+	return Personal_IsChineseUI();
 }
 
 LPCWSTR LocalText(LPCWSTR english, LPCWSTR chinese) noexcept {
@@ -121,7 +117,7 @@ std::wstring ChildWebDAVURL(LPCWSTR url);
 
 void ApplyWebDAVDialogTheme(HWND dialog) noexcept {
 	const bool dark = StyleTheme_IsDark(styleThemeActive);
-	PersonalTheme_ApplyFrame(dialog);
+	DarkMode_SetDarkTitleBar(dialog, dark);
 	for (HWND child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
 		SetWindowTheme(child, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
 	}
@@ -229,14 +225,7 @@ INT_PTR CALLBACK WebDAVDialogProc(HWND dialog, UINT message, WPARAM wParam, LPAR
 	}
 	if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT
 		|| message == WM_CTLCOLORLISTBOX || message == WM_CTLCOLORBTN) {
-		return PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam));
-	}
-	if (message == WM_NOTIFY) {
-		const LRESULT draw = PersonalTheme_DrawButton(reinterpret_cast<const NMHDR *>(lParam));
-		if (draw != -1) {
-			SetWindowLongPtrW(dialog, DWLP_MSGRESULT, draw);
-			return TRUE;
-		}
+		return FALSE;
 	}
 	if (message == WM_CONTEXTMENU) {
 		const HWND target = reinterpret_cast<HWND>(wParam);
@@ -1454,14 +1443,7 @@ INT_PTR CALLBACK ConfigManagerDialogProc(HWND dialog, UINT message, WPARAM wPara
 	}
 	if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT
 		|| message == WM_CTLCOLORLISTBOX || message == WM_CTLCOLORBTN) {
-		return PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam));
-	}
-	if (message == WM_NOTIFY) {
-		const LRESULT draw = PersonalTheme_DrawButton(reinterpret_cast<const NMHDR *>(lParam));
-		if (draw != -1) {
-			SetWindowLongPtrW(dialog, DWLP_MSGRESULT, draw);
-			return TRUE;
-		}
+		return FALSE;
 	}
 	if (message == WM_CONTEXTMENU && reinterpret_cast<HWND>(wParam) == GetDlgItem(dialog, IDC_CONFIG_VERSIONS)) {
 		auto &context = *reinterpret_cast<ConfigManagerContext *>(GetWindowLongPtrW(dialog, DWLP_USER));

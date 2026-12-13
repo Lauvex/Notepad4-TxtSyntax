@@ -172,14 +172,21 @@ LRESULT CALLBACK TabNoticeBar::WindowProc(HWND hwnd, UINT message, WPARAM wParam
 			return 0;
 		}
 		break;
-	case WM_CTLCOLORSTATIC:
-		return PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam));
+	case WM_CTLCOLORSTATIC: {
+		const HDC dc = reinterpret_cast<HDC>(wParam);
+		const auto colors = PersonalTheme_DialogColors();
+		SetTextColor(dc, colors.text);
+		SetBkColor(dc, colors.panel);
+		SetDCBrushColor(dc, colors.panel);
+		return reinterpret_cast<INT_PTR>(GetStockObject(DC_BRUSH));
+	}
 	case WM_ERASEBKGND: {
 		const HDC dc = reinterpret_cast<HDC>(wParam);
-		const auto brush = reinterpret_cast<HBRUSH>(PersonalTheme_ControlColor(WM_CTLCOLORSTATIC, dc));
+		const auto colors = PersonalTheme_DialogColors();
+		SetDCBrushColor(dc, colors.panel);
 		RECT area{};
 		GetClientRect(hwnd, &area);
-		FillRect(dc, &area, brush);
+		FillRect(dc, &area, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 		return 1;
 	}
 	case WM_NCDESTROY:

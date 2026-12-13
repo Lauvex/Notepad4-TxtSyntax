@@ -250,7 +250,7 @@ static void Tabs_Initialize() noexcept {
 	GetClientRect(hwndMain, &rc);
 	SendMessage(hwndMain, WM_SIZE, SIZE_RESTORED, MAKELPARAM(rc.right, rc.bottom));
 	TabBar_UpdateLayout(hwndTabBar);
-	Chrome_ApplyTheme();
+	PersonalTheme_RefreshUI();
 	SetPropW(hwndMain, TabSessionWindowProperty, reinterpret_cast<HANDLE>(1));
 }
 

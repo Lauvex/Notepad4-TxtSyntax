@@ -60,8 +60,7 @@ static LRESULT CALLBACK TooltipProc(HWND hwnd, UINT message, WPARAM wParam, LPAR
 }
 
 bool ChineseUI() noexcept {
-	const LANGID language = uiLanguage == LANG_USER_DEFAULT ? GetUserDefaultUILanguage() : uiLanguage;
-	return PRIMARYLANGID(language) == LANG_CHINESE && !IsChineseTraditionalSubLang(SUBLANGID(language));
+	return Personal_IsChineseUI();
 }
 
 void CopyTabPath(HWND owner, const std::wstring &path) noexcept {
@@ -303,9 +302,8 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		HBITMAP bitmap = buffer ? CreateCompatibleBitmap(target, client.right, client.bottom) : nullptr;
 		HGDIOBJ oldBitmap = bitmap ? SelectObject(buffer, bitmap) : nullptr;
 		HDC dc = bitmap ? buffer : target;
-		const auto palette = Chrome_GetPalette();
-		HBRUSH brush = CreateSolidBrush(palette.enabled ? (palette.tabs == CLR_INVALID ? palette.menu : palette.tabs)
-			: GetSysColor(COLOR_3DFACE));
+		const auto colors = PersonalTheme_DialogColors();
+		HBRUSH brush = CreateSolidBrush(colors.panel);
 		FillRect(dc, &client, brush);
 		DeleteObject(brush);
 		HGDIOBJ previousFont = hTabFont ? SelectObject(dc, hTabFont) : nullptr;
@@ -348,9 +346,9 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		if (savedDC) RestoreDC(dc, savedDC);
 		if (layout.visible < layout.count) {
 			RECT button = layout.overflow;
-			const COLORREF foreground = palette.enabled ? palette.text : GetSysColor(COLOR_BTNTEXT);
+			const COLORREF foreground = colors.text;
 			if (overflowHover) {
-				SetDCBrushColor(dc, palette.enabled ? palette.hover : GetSysColor(COLOR_3DLIGHT));
+				SetDCBrushColor(dc, Chrome_MixColor(colors.panel, colors.text, 16));
 				FillRect(dc, &button, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 			}
 			WCHAR label[32]{};

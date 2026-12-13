@@ -5,9 +5,7 @@ static void Personal_RebuildMenu(HWND hwnd) noexcept {
 		hmenuMain = menu;
 		SetMenu(hwnd, bShowMenu ? menu : nullptr);
 		DestroyMenu(old);
-		Chrome_ClearPopupItems();
 		DrawMenuBar(hwnd);
-		Chrome_ApplyTheme();
 	}
 }
 

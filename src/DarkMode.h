@@ -59,8 +59,6 @@ void DarkMode_DrawUAHMenuNCBottomLine(HWND hwnd) noexcept;
 COLORREF DarkMode_GetRebarBackColor() noexcept;
 LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept;
 void DarkMode_InitDialog(HWND hwnd, DWORD_PTR dwRefData = DialogRefData_CenterParent) noexcept;
-void DarkMode_ApplyDialogTheme(HWND hwnd) noexcept;
-void DarkMode_RefreshDialogs(HWND owner) noexcept;
 HWND Dialog_SetCommandSource(HWND source) noexcept;
 HWND Dialog_CommandParent(HWND owner) noexcept;
 void DarkMode_InitTreeView(HWND hwndTV) noexcept;

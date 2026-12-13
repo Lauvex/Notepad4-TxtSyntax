@@ -64,8 +64,7 @@ static void Settings_AddCategory(HWND list, HMENU menu, LPCWSTR label) {
 }
 
 static bool Settings_IsChinese() noexcept {
-	const LANGID language = uiLanguage == LANG_USER_DEFAULT ? GetUserDefaultUILanguage() : uiLanguage;
-	return PRIMARYLANGID(language) == LANG_CHINESE && !IsChineseTraditionalSubLang(SUBLANGID(language));
+	return Personal_IsChineseUI();
 }
 
 static HMENU Settings_Category(HWND list, int index, WCHAR *title, int capacity) {
@@ -146,9 +145,7 @@ static constexpr SettingsChoice settingsChoices[] = {
 
 static const SettingsChoice *Settings_GetChoice(UINT command) noexcept {
 	if ((command >= themeChoice.first && command <= themeChoice.last)
-		|| (command >= IDM_STYLE_SOLARIZED_LIGHT && command <= IDM_STYLE_GRUVBOX_LIGHT)
-		|| (command >= IDM_THEME_GRAPHITELIGHT && command <= IDM_THEME_SANDSTONEDARK)
-		|| command == IDM_THEME_CUSTOM1 || command == IDM_THEME_CUSTOM2 || command == IDM_THEME_CUSTOM3) return &themeChoice;
+		|| (command >= IDM_STYLE_SOLARIZED_LIGHT && command <= IDM_STYLE_GRUVBOX_LIGHT)) return &themeChoice;
 	for (const auto &choice : settingsChoices) {
 		if (command >= choice.first && command <= choice.last) return &choice;
 	}
@@ -165,7 +162,6 @@ struct SettingEntry {
 // Choose actions by their effect. The menu provides localized labels and the live command state.
 constexpr SettingEntry appearanceSettings[] = {
 	{IDM_VIEW_STYLE_THEME_SYSTEM, {L"Applies to the editor and its dialogs.", L"同时应用到编辑器和弹窗。"}},
-	{IDM_THEME_EDIT_COLORS, {L"Edit up to three custom themes.", L"可编辑最多三个自定义主题。"}, {L"Manage…", L"管理…"}},
 	{IDM_LANG_USER_DEFAULT}, {IDM_PERSONAL_MENU_LAYOUT}, {IDM_VIEW_MENU},
 	{IDM_VIEW_TOOLBAR}, {IDM_VIEW_CUSTOMIZE_TOOLBAR, {}, {L"Customize…", L"自定义…"}}, {IDM_VIEW_AUTO_SCALE_TOOLBAR},
 	{IDM_VIEW_USE_LARGE_TOOLBAR, {L"Each click cycles through 100%, 150% and 200%.", L"每次点击在 100%、150% 和 200% 三档之间循环。"}, {L"Cycle Size", L"切换大小"}},
@@ -259,10 +255,6 @@ static HMENU Settings_CreatePages(HWND tree, bool chinese) {
 			if (choice == &themeChoice) {
 				for (UINT id : {IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_LIGHT, IDM_VIEW_STYLE_THEME_DARK, IDM_STYLE_SOLARIZED_LIGHT,
 					IDM_STYLE_TANGO_WARM_DARK, IDM_STYLE_GRUVBOX_LIGHT, IDM_STYLE_GRUVBOX_DARK}) append(id);
-				for (UINT id = IDM_THEME_GRAPHITELIGHT; id <= IDM_THEME_SANDSTONEDARK; ++id) append(id);
-				for (UINT id = IDM_THEME_CUSTOM1; id <= IDM_THEME_CUSTOM3; ++id) {
-					if (GetMenuState(*settingsMainMenu, id, MF_BYCOMMAND) != UINT(-1)) append(id);
-				}
 			} else if (choice) {
 				for (UINT id = choice->first; id <= choice->last; ++id) append(id);
 			} else append(command);
@@ -320,7 +312,7 @@ static void Settings_DrawChoice(const DRAWITEMSTRUCT *item) noexcept {
 static void Settings_ApplyTheme(HWND dialog) {
 	const bool dark = PersonalTheme_IsDark();
 	const auto colors = PersonalTheme_DialogColors();
-	PersonalTheme_ApplyFrame(dialog);
+	DarkMode_SetDarkTitleBar(dialog, dark);
 	const HWND tree = GetDlgItem(dialog, IDC_SETTINGS_TREE);
 	SetWindowTheme(tree, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
 	const HWND form = GetDlgItem(dialog, IDC_SETTINGS_FORM);
@@ -441,13 +433,16 @@ static LRESULT CALLBACK Settings_FormProc(HWND form, UINT message, WPARAM wParam
 		Settings_DrawChoice(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam));
 		return TRUE;
 	}
-	if (message == WM_NOTIFY) {
-		const LRESULT result = PersonalTheme_DrawButton(reinterpret_cast<const NMHDR *>(lParam));
-		if (result != -1) return result;
-	}
 	if (message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX
 		|| message == WM_CTLCOLORBTN) {
-		if (const LRESULT brush = PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam))) return brush;
+		const HDC dc = reinterpret_cast<HDC>(wParam);
+		const auto colors = PersonalTheme_DialogColors();
+		const bool field = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX;
+		const COLORREF bg = field ? colors.field : colors.panel;
+		SetTextColor(dc, colors.text);
+		SetBkColor(dc, bg);
+		SetDCBrushColor(dc, bg);
+		return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
 	}
 	if (message == WM_ERASEBKGND) return TRUE;
 	if (message == WM_PAINT || message == WM_PRINTCLIENT) {
@@ -455,8 +450,8 @@ static LRESULT CALLBACK Settings_FormProc(HWND form, UINT message, WPARAM wParam
 		const HDC dc = message == WM_PAINT ? BeginPaint(form, &paint) : reinterpret_cast<HDC>(wParam);
 		RECT area{};
 		GetClientRect(form, &area);
-		HBRUSH brush = reinterpret_cast<HBRUSH>(PersonalTheme_ControlColor(WM_CTLCOLORSTATIC, dc));
-		FillRect(dc, &area, brush ? brush : GetSysColorBrush(COLOR_3DFACE));
+		SetDCBrushColor(dc, PersonalTheme_DialogColors().panel);
+		FillRect(dc, &area, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 		if (message == WM_PAINT) EndPaint(form, &paint);
 		return 0;
 	}
@@ -876,7 +871,7 @@ static INT_PTR CALLBACK AllSettingsProc(HWND dialog, UINT message, WPARAM wParam
 	}
 	if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT
 		|| message == WM_CTLCOLORLISTBOX || message == WM_CTLCOLORBTN) {
-		return PersonalTheme_ControlColor(message, reinterpret_cast<HDC>(wParam));
+		return FALSE;
 	}
 	if (message == WM_MEASUREITEM) {
 		auto *measure = reinterpret_cast<MEASUREITEMSTRUCT *>(lParam);
@@ -895,11 +890,6 @@ static INT_PTR CALLBACK AllSettingsProc(HWND dialog, UINT message, WPARAM wParam
 		return FALSE;
 	}
 	if (message == WM_NOTIFY) {
-		const LRESULT draw = PersonalTheme_DrawButton(reinterpret_cast<const NMHDR *>(lParam));
-		if (draw != -1) {
-			SetWindowLongPtrW(dialog, DWLP_MSGRESULT, draw);
-			return TRUE;
-		}
 		return FALSE;
 	}
 	if (message != WM_COMMAND) return FALSE;

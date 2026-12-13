@@ -54,7 +54,6 @@
 #include "Personal/Tabs/TabNoticeBar.h"
 #include "Personal/Syntax/SyntaxConfig.h"
 #include "Personal/Tabs/TabOpenRouter.h"
-#include "Personal/Theme/ThemeEditor.h"
 #include "Dialogs.h"
 #include "resource.h"
 
@@ -81,14 +80,10 @@ HTHEME hThemeMenu = nullptr;
 static HHOOK settingsMenuHook;
 static HMENU selectedPopup;
 static UINT selectedPosition;
-static int activeMenuBarIndex = -1;
-static bool syncNativeMenuTheme;
-static void Chrome_SetNativeMenuTheme(bool dark) noexcept;
 void RecreateBars(HWND hwnd, HINSTANCE hInstance, bool preserveCurrentButtons = true) noexcept;
 static LRESULT CALLBACK SettingsMenuFilter(int code, WPARAM wParam, LPARAM lParam);
 
-static void Chrome_ApplyTheme() noexcept;
-static void Chrome_DrawMenuBar() noexcept;
+static void PersonalTheme_RefreshUI() noexcept;
 static bool bPersonalMenuLayout;
 static bool bPendingMenuLayout;
 static bool bPendingTabsToggle;
@@ -1358,11 +1353,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 	case WM_NCACTIVATE:
 	case WM_NCPAINT: {
 		const LRESULT result = DefWindowProc(hwnd, umsg, wParam, lParam);
-		if (Chrome_GetPalette().enabled) {
-			Chrome_DrawMenuBar();
-		} else {
-			DarkMode_DrawUAHMenuNCBottomLine(hwnd);
-		}
+		DarkMode_DrawUAHMenuNCBottomLine(hwnd);
 		return result;
 	}
 
@@ -1379,16 +1370,6 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 
 	case WM_CREATE:
 		return MsgCreate(hwnd, wParam, lParam);
-
-	case APPM_CHROME_REFRESH:
-		if (syncNativeMenuTheme && !settingsMenuHook) {
-			syncNativeMenuTheme = false;
-			const auto palette = Chrome_GetPalette();
-			Chrome_SetNativeMenuTheme(palette.enabled ? StyleTheme_IsDark(styleThemeActive) : (DarkMode_IsActive() != FALSE));
-			DrawMenuBar(hwnd);
-			RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
-		}
-		return 0;
 
 	case WM_DESTROY:
 	case WM_ENDSESSION:
@@ -1684,18 +1665,6 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 
 	case WM_INITMENU:
 		MsgInitMenu(hwnd, wParam, lParam);
-		Chrome_ApplyPopupMenus(hmenuMain);
-		break;
-
-	case WM_INITMENUPOPUP:
-		if (settingsMenuHook && !HIWORD(lParam)) {
-			const int index = LOWORD(lParam);
-			if (GetSubMenu(hmenuMain, index) == reinterpret_cast<HMENU>(wParam)) activeMenuBarIndex = index;
-		}
-		break;
-
-	case WM_MENUCHAR:
-		if (LRESULT result = Chrome_PopupMenuChar(wParam, lParam)) return result;
 		break;
 
 	case WM_MENUSELECT: {
@@ -1717,7 +1686,6 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 			UnhookWindowsHookEx(settingsMenuHook);
 			settingsMenuHook = nullptr;
 			selectedPopup = nullptr;
-			activeMenuBarIndex = -1;
 		}
 		if (wParam == FALSE && !bShowMenu) { // main menu
 			const bool enter = umsg == WM_ENTERMENULOOP;
@@ -1725,8 +1693,6 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 			SetMenu(hwnd, enter ? hmenuMain : nullptr);
 		}
 		if (umsg == WM_EXITMENULOOP) {
-			if (syncNativeMenuTheme) PostMessageW(hwnd, APPM_CHROME_REFRESH, 0, 0);
-			Chrome_DrawMenuBar();
 			// Menu commands that keep the dropdown open defer their effect until now.
 			Personal_ApplyPendingMenuState(hwnd);
 		}
@@ -1734,34 +1700,12 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 
 	case WM_UAHDRAWMENU:
 	case WM_UAHDRAWMENUITEM:
-		if (Chrome_GetPalette().enabled) {
-			return DefWindowProc(hwnd, umsg, wParam, lParam);
-		}
 		return DarkMode_DrawUAHMenu(hwnd, umsg, wParam, lParam);
 
 	case WM_NOTIFY:
 		return MsgNotify(hwnd, wParam, lParam);
 
-	case WM_MEASUREITEM:
-		if (wParam == 0) {
-			auto *item = AsPointer<MEASUREITEMSTRUCT *>(lParam);
-			if (item->CtlType == ODT_MENU && Chrome_IsMenuBarItem(item->itemData)) {
-				Chrome_MeasureMenuBarItem(hwnd, hmenuMain, item);
-				return TRUE;
-			}
-			if (item->CtlType == ODT_MENU && Chrome_MeasurePopupItem(hwnd, item)) return TRUE;
-		}
-		break;
-
 	case WM_DRAWITEM:
-		if (wParam == 0) {
-			const auto *item = AsPointer<const DRAWITEMSTRUCT *>(lParam);
-			if (item->CtlType == ODT_MENU && Chrome_IsMenuBarItem(item->itemData)) {
-				Chrome_DrawMenuBarItem(hmenuMain, item);
-				return TRUE;
-			}
-			if (item->CtlType == ODT_MENU && Chrome_DrawPopupItem(item)) return TRUE;
-		}
 		if (wParam == IDC_DOCUMENT_TABS) {
 			TabBarUi_DrawItem(AsPointer<DRAWITEMSTRUCT *>(lParam));
 			return TRUE;
@@ -2303,10 +2247,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 		const COLORREF backColor = DarkMode_GetRebarBackColor();
 		// StopWatch watch;
 		// watch.Start();
-		const ChromePalette palette = Chrome_GetPalette();
-		const COLORREF disabledTint = palette.enabled && StyleTheme_IsDark(styleThemeActive)
-			? Chrome_MixColor(palette.toolbar, palette.text, 54) : backColor;
-		const bool fProcessed = BitmapAlphaBlend(hbmpCopy, disabledTint, palette.enabled ? 0x60 : 0x80);
+		const bool fProcessed = BitmapAlphaBlend(hbmpCopy, backColor, 0x80);
 		// watch.Stop();
 		// watch.ShowLog("BitmapAlphaBlend");
 		if (fProcessed) {
@@ -2361,7 +2302,6 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	GetString(IDS_STATUSITEM_FORMAT, cachedStatusItem.tchItemFormat, COUNTOF(cachedStatusItem.tchItemFormat));
 	const DWORD dwStatusbarStyle = bShowStatusbar ? (WS_CHILD | WS_CLIPSIBLINGS | WS_VISIBLE) : (WS_CHILD | WS_CLIPSIBLINGS);
 	hwndStatus = CreateStatusWindow(dwStatusbarStyle, nullptr, hwnd, IDC_STATUSBAR);
-	Chrome_ThemeStatusBar(hwndStatus);
 
 	// Create ReBar and add Toolbar
 	const DWORD dwReBarStyle = bShowToolbar ? (WS_REBAR | WS_VISIBLE) : WS_REBAR;
@@ -2380,7 +2320,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	rbBand.fMask = /*RBBIM_COLORS | RBBIM_TEXT | RBBIM_BACKGROUND | */
 		RBBIM_STYLE | RBBIM_CHILD | RBBIM_CHILDSIZE /*| RBBIM_SIZE*/;
 	rbBand.fStyle	 = /*RBBS_CHILDEDGE |*//* RBBS_BREAK |*/ RBBS_FIXEDSIZE /*| RBBS_GRIPPERALWAYS*/;
-	if (bIsAppThemed && !Chrome_GetPalette().enabled) {
+	if (bIsAppThemed) {
 		rbBand.fStyle |= RBBS_CHILDEDGE;
 	}
 	rbBand.hbmBack = nullptr;
@@ -2396,7 +2336,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	cyReBar = rc.bottom - rc.top;
 	cyReBarFrame = bIsAppThemed ? 0 : 2;
 	DarkMode_ApplyToBars(hwndToolbar, hwndReBar, hwndStatus);
-	Chrome_ApplyTheme();
+	PersonalTheme_RefreshUI();
 }
 
 // Personal: owner-drawn menu/chrome integration, kept next to the upstream menu code.
@@ -2430,86 +2370,20 @@ static LRESULT CALLBACK SettingsMenuFilter(int code, WPARAM wParam, LPARAM lPara
 	return CallNextHookEx(settingsMenuHook, code, wParam, lParam);
 }
 
-static BOOL CALLBACK MoveTrackedMenu(HWND popup, LPARAM parameter) noexcept {
-	WCHAR name[16]{};
-	GetClassNameW(popup, name, COUNTOF(name));
-	if (StrEqual(name, L"#32768") && IsWindowVisible(popup)) {
-		const auto &offset = *reinterpret_cast<const POINT *>(parameter);
-		RECT rect{};
-		if (GetWindowRect(popup, &rect)) {
-			SetWindowPos(popup, nullptr, rect.left + offset.x, rect.top + offset.y, 0, 0,
-				SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
-		}
-	}
-	return TRUE;
-}
-
 static void ApplyStyleTheme(HWND hwnd, int theme) noexcept {
 	if (theme == styleThemeSetting) return;
-	const int menuIndex = activeMenuBarIndex;
-	RECT before{};
-	const bool anchored = menuIndex >= 0 && GetMenuItemRect(hwnd, hmenuMain, menuIndex, &before);
 	Style_OnStyleThemeChanged(hwnd, theme);
-	RecreateBars(hwnd, g_hInstance);
-	RECT client{};
-	GetClientRect(hwnd, &client);
-	MsgSize(hwnd, SIZE_RESTORED, MAKELPARAM(client.right, client.bottom));
-	RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW | RDW_ALLCHILDREN);
-	RECT after{};
-	if (anchored && settingsMenuHook && GetMenuItemRect(hwnd, hmenuMain, menuIndex, &after)) {
-		const POINT offset{after.left - before.left, after.bottom - before.bottom};
-		if (offset.x || offset.y) EnumThreadWindows(GetCurrentThreadId(), MoveTrackedMenu, reinterpret_cast<LPARAM>(&offset));
-	}
+	PersonalTheme_RefreshUI();
 }
 
-static void Chrome_SetNativeMenuTheme(bool dark) noexcept {
-	Chrome_SetNativeMenuTheme(dark, hwndMain, hwndToolbar, hwndReBar, hwndStatus, hwndTabBar, hwndEdit);
-}
-
-static void Chrome_DrawMenuBar() noexcept {
-	if (bShowMenu) Chrome_DrawMenuBar(hwndMain, hmenuMain);
-}
-
-static void Chrome_ApplyTheme() noexcept {
-	Chrome_LoadPalette();
-	const ChromePalette palette = Chrome_GetPalette();
-	const bool dark = palette.enabled ? StyleTheme_IsDark(styleThemeActive) : (DarkMode_IsActive() != FALSE);
+static void PersonalTheme_RefreshUI() noexcept {
+	const bool dark = DarkMode_IsActive() != FALSE;
 	GlobalSearch_ApplyTheme();
-	Chrome_SetMenuBarOwnerDraw(hmenuMain);
-	Chrome_ApplyPopupMenus(hmenuMain);
-	// Apply the native menu theme immediately as well. ApplyStyleTheme()
-	// re-anchors the tracked popup if the menu metrics move.
-	syncNativeMenuTheme = false;
-	Chrome_SetNativeMenuTheme(dark);
-	Chrome_ApplyFrame(hwndMain, palette, dark);
-	Chrome_UpdatePopupBackground(hmenuMain);
-	if (hwndToolbar) SetWindowTheme(hwndToolbar, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
-	if (hwndReBar) SetWindowTheme(hwndReBar, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
-	if (hwndReBar) {
-		REBARBANDINFO band{sizeof(band)};
-		band.fMask = RBBIM_STYLE;
-		if (SendMessageW(hwndReBar, RB_GETBANDINFO, 0, reinterpret_cast<LPARAM>(&band))) {
-			if (palette.enabled) band.fStyle &= ~RBBS_CHILDEDGE;
-			else if (IsAppThemed()) band.fStyle |= RBBS_CHILDEDGE;
-			SendMessageW(hwndReBar, RB_SETBANDINFO, 0, reinterpret_cast<LPARAM>(&band));
-		}
+	if (hwndTabBar) {
+		SetWindowTheme(hwndTabBar, dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+		InvalidateRect(hwndTabBar, nullptr, TRUE);
 	}
-	if (hwndStatus) SetWindowTheme(hwndStatus, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
-	if (hwndTabBar) SetWindowTheme(hwndTabBar, dark ? L"DarkMode_Explorer" : nullptr, nullptr);
-	if (hwndReBar) {
-		SendMessageW(hwndReBar, RB_SETBKCOLOR, 0, palette.enabled ? palette.toolbar : CLR_DEFAULT);
-		SendMessageW(hwndReBar, RB_SETTEXTCOLOR, 0, palette.enabled ? palette.text : CLR_DEFAULT);
-		InvalidateRect(hwndReBar, nullptr, TRUE);
-	}
-	if (hwndStatus) InvalidateRect(hwndStatus, nullptr, TRUE);
 	SettingsDialog_Refresh();
-	if (hwndMain) {
-		DarkMode_RefreshDialogs(hwndMain);
-		DrawMenuBar(hwndMain);
-		RedrawWindow(hwndMain, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
-		Chrome_DrawMenuBar();
-		if (settingsMenuHook) EnumThreadWindows(GetCurrentThreadId(), RedrawOpenMenus, 0);
-	}
 }
 
 void RecreateBars(HWND hwnd, HINSTANCE hInstance, bool preserveCurrentButtons) noexcept {
@@ -2535,7 +2409,6 @@ static void ApplyRestoredSettings(HWND hwnd, bool editor, bool themes) noexcept 
 				hmenuMain = menu;
 				SetMenu(hwnd, bShowMenu ? menu : nullptr);
 				DestroyMenu(old);
-				Chrome_ClearPopupItems();
 			}
 		}
 		SetMenu(hwnd, bShowMenu ? hmenuMain : nullptr);
@@ -3100,16 +2973,6 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckCmd(hmenu, IDM_STYLE_TANGO_WARM_DARK, styleThemeSetting == StyleTheme_TangoWarmDark);
 	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_DARK, styleThemeSetting == StyleTheme_GruvboxDark);
 	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_LIGHT, styleThemeSetting == StyleTheme_GruvboxLight);
-	for (int theme = StyleTheme_GraphiteLight; theme <= StyleTheme_PresetMax; ++theme) {
-		CheckCmd(hmenu, IDM_THEME_GRAPHITELIGHT + theme - StyleTheme_GraphiteLight, styleThemeSetting == theme);
-	}
-	for (int theme = StyleTheme_Custom1; theme <= StyleTheme_Custom3; ++theme) {
-		const UINT command = IDM_THEME_CUSTOM1 + theme - StyleTheme_Custom1;
-		EnableCmd(hmenu, command, ThemePreset_Exists(theme));
-		CheckCmd(hmenu, command, styleThemeSetting == theme);
-	}
-	EnableCmd(hmenu, IDM_VIEW_SCHEME_CONFIG, StyleTheme_IsCustom(styleThemeActive));
-	EnableCmd(hmenu, IDM_VIEW_USEDEFAULT_CODESTYLE, StyleTheme_IsCustom(styleThemeActive));
 
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
@@ -4432,15 +4295,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 	case IDT_VIEW_SCHEMECONFIG:
 	case IDM_VIEW_SCHEME_CONFIG:
-		if (StyleTheme_IsCustom(styleThemeActive)) {
-			Style_ConfigDlg(hwnd);
-			break;
-		}
-		SendWMCommand(hwnd, IDM_THEME_EDIT_COLORS);
+		Style_ConfigDlg(hwnd);
 		break;
 
 	case IDM_VIEW_USEDEFAULT_CODESTYLE:
-		if (StyleTheme_IsCustom(styleThemeActive)) Style_ToggleUseDefaultCodeStyle();
+		Style_ToggleUseDefaultCodeStyle();
 		break;
 
 	case IDM_VIEW_STYLE_THEME_SYSTEM:
@@ -4448,56 +4307,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDM_VIEW_STYLE_THEME_DARK:
 		ApplyStyleTheme(hwnd, LOWORD(wParam) - IDM_VIEW_STYLE_THEME_LIGHT);
 		break;
-	case IDM_THEME_CUSTOM1:
-	case IDM_THEME_CUSTOM2:
-	case IDM_THEME_CUSTOM3: {
-		const int theme = StyleTheme_Custom1 + LOWORD(wParam) - IDM_THEME_CUSTOM1;
-		if (ThemePreset_Exists(theme)) ApplyStyleTheme(hwnd, theme);
-		break;
-	}
-	case IDM_THEME_EDIT_COLORS:
-		{
-			Style_SavePendingThemeStyles();
-			const LANGID language = uiLanguage == LANG_USER_DEFAULT ? GetUserDefaultUILanguage() : uiLanguage;
-			const bool chinese = PRIMARYLANGID(language) == LANG_CHINESE
-				&& !IsChineseTraditionalSubLang(SUBLANGID(language));
-			const INT_PTR result = ThemeEditor_Show(hwnd, chinese, ApplyStyleTheme, Chrome_ApplyTheme,
-				[](LPCWSTR path) noexcept {
-					if (*szCurFile && PathEqual(szCurFile, path)) return true;
-					for (const auto &tab : documentTabs) {
-						if (!StrIsEmpty(tab.path) && Tabs_SameFile(tab.path, path)) return true;
-					}
-					return false;
-				});
-			if (result == IDOK) {
-				SaveSettingsNow(true, true);
-			} else if (result == IDC_THEME_OPEN_INI) {
-				if (Style_InitThemeFile()) {
-					FileLoad(FileLoadFlag_Default, Style_GetThemeFilePath());
-				} else {
-					MsgBoxLastError(MB_OK, IDS_CREATEINI_FAIL);
-				}
-			}
-		}
-		break;
 
-	case IDM_THEME_GRAPHITELIGHT:
-	case IDM_THEME_GRAPHITEDARK:
-	case IDM_THEME_MISTBLUELIGHT:
-	case IDM_THEME_MISTBLUEDARK:
-	case IDM_THEME_PINELIGHT:
-	case IDM_THEME_PINEDARK:
-	case IDM_THEME_PLUMLIGHT:
-	case IDM_THEME_PLUMDARK:
-	case IDM_THEME_SANDSTONELIGHT:
-	case IDM_THEME_SANDSTONEDARK:
 	case IDM_STYLE_SOLARIZED_LIGHT:
 	case IDM_STYLE_TANGO_WARM_DARK:
 	case IDM_STYLE_GRUVBOX_DARK:
 	case IDM_STYLE_GRUVBOX_LIGHT:
-		ApplyStyleTheme(hwnd, LOWORD(wParam) >= IDM_THEME_GRAPHITELIGHT
-			? StyleTheme_GraphiteLight + LOWORD(wParam) - IDM_THEME_GRAPHITELIGHT
-			: StyleTheme_SolarizedLight + LOWORD(wParam) - IDM_STYLE_SOLARIZED_LIGHT);
+		ApplyStyleTheme(hwnd, StyleTheme_SolarizedLight + LOWORD(wParam) - IDM_STYLE_SOLARIZED_LIGHT);
 		break;
 
 	case IDM_VIEW_DEFAULT_CODE_FONT:
@@ -5410,23 +5225,6 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 	LPNMHDR pnmh = AsPointer<LPNMHDR>(lParam);
 	const SCNotification * const scn = AsPointer<SCNotification *>(lParam);
-	const ChromePalette toolbarPalette = Chrome_GetPalette();
-	if (pnmh->idFrom == IDC_TOOLBAR && pnmh->code == NM_CUSTOMDRAW && toolbarPalette.enabled) {
-		auto *draw = AsPointer<NMTBCUSTOMDRAW *>(lParam);
-		if (draw->nmcd.dwDrawStage == CDDS_PREPAINT) {
-			HBRUSH brush = CreateSolidBrush(toolbarPalette.toolbar);
-			FillRect(draw->nmcd.hdc, &draw->nmcd.rc, brush);
-			DeleteObject(brush);
-			return CDRF_NOTIFYITEMDRAW;
-		}
-		if (draw->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
-			draw->clrText = toolbarPalette.text;
-			draw->clrBtnFace = toolbarPalette.toolbar;
-			draw->clrBtnHighlight = toolbarPalette.hover;
-			draw->clrHighlightHotTrack = toolbarPalette.hover;
-			return TBCDRF_USECDCOLORS;
-		}
-	}
 	if (pnmh->idFrom == IDC_DOCUMENT_TABS && pnmh->code == TCN_SELCHANGE) {
 		if (!tabSwitching) Tabs_SwitchTo(static_cast<size_t>(TabCtrl_GetCurSel(hwndTabBar)));
 		return 0;
@@ -8184,10 +7982,9 @@ static bool FileSaveTo(FileSaveFlag saveFlag, const TabPendingSave *authorized) 
 				if (styleThemeActive == StyleTheme_Light) {
 					Style_LoadAll(static_cast<StyleLoadFlag>(StyleLoadFlag_Reload | StyleLoadFlag_Apply));
 				}
-			} else if (StyleTheme_IsCustom(styleThemeActive) && PathEqual(szCurFile, Style_GetThemeFilePath())) {
-				ThemePreset_RefreshSlots();
+			} else if (styleThemeActive != StyleTheme_Light && PathEqual(szCurFile, Style_GetThemeFilePath())) {
 				Style_LoadAll(static_cast<StyleLoadFlag>(StyleLoadFlag_Reload | StyleLoadFlag_Apply));
-				Chrome_ApplyTheme();
+				PersonalTheme_RefreshUI();
 			} else if (Syntax_CanApplySavedPath(szCurFile)) {
 				Style_SetLexer(pLexCurrent, false);
 			}
