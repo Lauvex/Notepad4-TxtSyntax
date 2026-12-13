@@ -415,7 +415,9 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 			const int cy = (layout.addButton.top + layout.addButton.bottom) / 2;
 			const int arm = MulDiv(4, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI);
 			const int thick = std::max(1, MulDiv(1, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI));
-			const COLORREF plusColor = Chrome_MixColor(strip, colors.text, addHover ? 95 : 70);
+			const PersonalShellColors shell = PersonalTheme_ShellColors();
+			const COLORREF addBase = shell.active ? shell.chromeText : colors.text;
+			const COLORREF plusColor = Chrome_MixColor(strip, addBase, addHover ? 100 : (shell.active ? 85 : 70));
 			SetDCBrushColor(dc, plusColor);
 			const RECT hBar{cx - arm, cy - thick / 2, cx + arm + 1, cy - thick / 2 + thick};
 			const RECT vBar{cx - thick / 2, cy - arm, cx - thick / 2 + thick, cy + arm + 1};

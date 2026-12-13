@@ -124,7 +124,7 @@ void TabBar_DrawItem(HWND tabBar, const DRAWITEMSTRUCT *item, bool pinned, bool 
 	const COLORREF strip = TabBar_StripBackgroundColor();
 	const COLORREF baseText = shell.active ? shell.chromeText : colors.text;
 	const COLORREF background = selected ? editorBack : hoveredTab ? Chrome_MixColor(strip, editorBack, dark ? 55 : 60) : strip;
-	const COLORREF foreground = selected ? SciCall_StyleGetFore(STYLE_DEFAULT) : Chrome_MixColor(strip, baseText, dark ? 75 : 80);
+	const COLORREF foreground = selected ? SciCall_StyleGetFore(STYLE_DEFAULT) : Chrome_MixColor(strip, baseText, dark ? 88 : 90);
 	const COLORREF accent = dark ? RGB(76, 154, 255) : GetSysColor(COLOR_HIGHLIGHT);
 	const COLORREF separator = Chrome_MixColor(strip, foreground, 22);
 	const RECT bounds = item->rcItem;

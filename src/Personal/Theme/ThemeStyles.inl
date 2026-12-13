@@ -53,6 +53,9 @@ static void Style_LoadOneEx(PEDITLEXER pLex, IniSectionParser &section, WCHAR *p
 	};
 	const bool dark = StyleTheme_IsDark(styleThemeActive);
 	auto defaultStyle = [&](UINT index) noexcept -> LPCWSTR {
+		if (LPCWSTR fallback = PersonalTheme_FallbackStyle(styleThemeActive, pLex->pszName, pLex->Styles[index].pszName)) {
+			return fallback;
+		}
 		if (pLex == &lexTxtSyntax && !dark && index < COUNTOF(txtSyntaxLightDefaults) && txtSyntaxLightDefaults[index]) {
 			return txtSyntaxLightDefaults[index];
 		}

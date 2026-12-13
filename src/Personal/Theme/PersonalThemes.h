@@ -28,3 +28,4 @@ COLORREF Chrome_MixColor(COLORREF first, COLORREF second, int secondPercent) noe
 
 LPCWSTR ThemePreset_GetPath(int theme, bool installed = true) noexcept;
 bool ThemePreset_Exists(int theme) noexcept;
+LPCWSTR PersonalTheme_FallbackStyle(int theme, LPCWSTR section, LPCWSTR key) noexcept;
