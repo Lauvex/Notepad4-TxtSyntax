@@ -2,9 +2,9 @@ name: TxtSyntax Windows x64
 
 on:
   push:
-    branches: [personal/rebuild-v26.10r6392]
+    branches: [personal/rebuild-v26.12r6496]
   pull_request:
-    branches: [personal/rebuild-v26.10r6392]
+    branches: [personal/rebuild-v26.12r6496]
 
 permissions:
   contents: read
