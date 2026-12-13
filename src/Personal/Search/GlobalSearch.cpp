@@ -81,6 +81,20 @@ bool g_searchRegex = false;
 std::vector<std::wstring> g_searchHistory;
 bool g_scopeMenu = true, g_scopeTabs = true, g_scopeText = true, g_scopeRecent = true;
 
+bool g_inOptionsMenu = false;
+
+void ApplyPaletteFrame(HWND dialog, bool dark) noexcept {
+	if (HMODULE dwm = GetModuleHandleW(L"dwmapi.dll")) {
+		using Setter = HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+		if (auto set = reinterpret_cast<Setter>(GetProcAddress(dwm, "DwmSetWindowAttribute"))) {
+			const DWORD cornerRound = 2; // DWMWCP_ROUND
+			set(dialog, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &cornerRound, sizeof(cornerRound));
+			const COLORREF border = dark ? RGB(72, 72, 72) : RGB(204, 204, 204);
+			set(dialog, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof(border));
+		}
+	}
+}
+
 void ApplyDialogTheme(HWND dialog) noexcept {
 	const bool dark = StyleTheme_IsDark(styleThemeActive);
 	HWND query = GetDlgItem(dialog, IDC_GLOBAL_QUERY);
@@ -98,11 +112,22 @@ void ApplyDialogTheme(HWND dialog) noexcept {
 	TreeView_SetTextColor(tree, colors.text);
 	TreeView_SetLineColor(tree, colors.border);
 	DarkMode_SetDarkTitleBar(dialog, dark);
+	ApplyPaletteFrame(dialog, dark);
 	RedrawWindow(dialog, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
 
 bool Matches(const wchar_t *text, const std::wstring &query) noexcept {
-	return query.empty() || StrStrIW(text, query.c_str()) != nullptr;
+	if (query.empty()) return true;
+	if (!text || !*text) return false;
+	if (StrStrIW(text, query.c_str()) != nullptr) return true;
+	// Subsequence fuzzy fallback (case-insensitive)
+	size_t qi = 0;
+	for (const wchar_t *p = text; *p && qi < query.size(); ++p) {
+		if (towlower(*p) == towlower(query[qi])) {
+			++qi;
+		}
+	}
+	return qi == query.size();
 }
 
 // Search snippets and needles must use the document's code page, not the
@@ -390,7 +415,11 @@ void ResizeSearchWindow(HWND dialog, bool expanded) noexcept {
 		int rows = 0;
 		for (HTREEITEM item = TreeView_GetRoot(results); item && rows < MaximumSearchRows;
 			item = TreeView_GetNextVisible(results, item)) ++rows;
-		contentHeight += units.top + std::max(1, rows) * TreeView_GetItemHeight(results) + 2;
+		const int dpi = GetWindowDPI(dialog);
+		const int minTree = MulDiv(140, dpi, USER_DEFAULT_SCREEN_DPI);
+		const int maxTree = MulDiv(380, dpi, USER_DEFAULT_SCREEN_DPI);
+		const int treeHeight = std::clamp(std::max(1, rows) * TreeView_GetItemHeight(results) + 6, minTree, maxTree);
+		contentHeight += units.top + treeHeight;
 	}
 	int height = window.bottom - window.top - client.bottom + contentHeight;
 	int top = window.top;
@@ -410,6 +439,73 @@ bool IsSameResult(const GlobalSearchResult &a, const GlobalSearchResult &b) noex
 	const bool bText = b.action == GlobalSearchAction::TextPosition || b.action == GlobalSearchAction::TabText;
 	return (a.action == b.action || (aText && bText)) && a.command == b.command
 		&& a.document == b.document && a.position == b.position && lstrcmpiW(a.path, b.path) == 0;
+}
+
+void AddDefaultRecommendations(SearchContext &ctx, HWND tree) {
+	if (!ctx.tabs.empty()) {
+		HTREEITEM tabsRoot = AddNode(tree, TVI_ROOT, ctx.chinese ? L"已打开的标签页" : L"Open Tabs", 0);
+		for (size_t index = 0; index < ctx.tabs.size(); ++index) {
+			GlobalSearchResult result;
+			result.action = GlobalSearchAction::Tab;
+			result.tabIndex = index;
+			result.document = ctx.tabs[index].document;
+			AddResult(ctx, tree, tabsRoot, ctx.tabs[index].title.c_str(), result);
+		}
+		TreeView_Expand(tree, tabsRoot, TVE_EXPAND);
+	}
+	if (ctx.recent && ctx.recent->iSize > 0) {
+		HTREEITEM recentRoot = AddNode(tree, TVI_ROOT, ctx.chinese ? L"最近文件" : L"Recent Files", 0);
+		int added = 0;
+		for (int i = 0; i < ctx.recent->iSize && added < 6; ++i) {
+			const wchar_t *path = ctx.recent->pszItems[i];
+			if (!path || !*path) continue;
+			GlobalSearchResult result;
+			result.action = GlobalSearchAction::File;
+			lstrcpynW(result.path, path, MAX_PATH);
+			const LPCWSTR name = PathFindFileNameW(path);
+			std::wstring row(name);
+			if (name != path) {
+				row.append(L"    ·    ").append(path, name - 1);
+			}
+			AddResult(ctx, tree, recentRoot, row.c_str(), result);
+			++added;
+		}
+		if (added > 0) TreeView_Expand(tree, recentRoot, TVE_EXPAND);
+		else TreeView_DeleteItem(tree, recentRoot);
+	}
+	constexpr UINT quickCommands[] = {
+		IDM_ALL_SETTINGS,
+		IDM_PERSONAL_CONFIG_MANAGER,
+		IDM_HELP_KEYBOARD_SHORTCUTS,
+		IDM_VIEW_SCHEME,
+		IDM_VIEW_SCHEME_CONFIG,
+		IDM_VIEW_DEFAULT_CODE_FONT,
+		IDM_VIEW_STYLE_THEME_SYSTEM,
+		IDM_VIEW_STYLE_THEME_LIGHT,
+		IDM_VIEW_STYLE_THEME_DARK,
+	};
+	HTREEITEM cmdRoot = AddNode(tree, TVI_ROOT, ctx.chinese ? L"常用命令" : L"Quick Commands", 0);
+	int cmdAdded = 0;
+	for (UINT cmdId : quickCommands) {
+		WCHAR label[128]{};
+		if (GetMenuStringW(ctx.menu, cmdId, label, COUNTOF(label), MF_BYCOMMAND) > 0) {
+			// Strip menu mnemonic & shortcut tab
+			WCHAR clean[128]{};
+			int out = 0;
+			for (const WCHAR *p = label; *p && *p != L'\t' && out < 127; ++p) {
+				if (p[0] == L'(' && p[1] == L'&' && p[2] && p[3] == L')') { p += 3; continue; }
+				if (*p != L'&') clean[out++] = *p;
+			}
+			clean[out] = 0;
+			GlobalSearchResult result;
+			result.action = GlobalSearchAction::Command;
+			result.command = cmdId;
+			AddResult(ctx, tree, cmdRoot, clean, result);
+			++cmdAdded;
+		}
+	}
+	if (cmdAdded > 0) TreeView_Expand(tree, cmdRoot, TVE_EXPAND);
+	else TreeView_DeleteItem(tree, cmdRoot);
 }
 
 void Refresh(HWND hwnd, SearchContext &ctx, const GlobalSearchResult *previous = nullptr) {
@@ -441,6 +537,8 @@ void Refresh(HWND hwnd, SearchContext &ctx, const GlobalSearchResult *previous =
 		if (ctx.scopeRecent) AddRecentFiles(ctx, tree, query);
 		if (!TreeView_GetRoot(tree)) AddNode(tree, TVI_ROOT,
 			ctx.chinese ? L"没有找到匹配项" : L"No matching results", 0);
+	} else {
+		AddDefaultRecommendations(ctx, tree);
 	}
 	SendMessageW(tree, WM_SETREDRAW, TRUE, 0);
 	InvalidateRect(tree, nullptr, TRUE);
@@ -470,9 +568,9 @@ void Refresh(HWND hwnd, SearchContext &ctx, const GlobalSearchResult *previous =
 		}
 	}
 	if (selected) TreeView_SelectItem(tree, selected);
-	ShowWindow(tree, query.empty() ? SW_HIDE : SW_SHOW);
+	ShowWindow(tree, SW_SHOW);
 	ctx.updating = false;
-	ResizeSearchWindow(hwnd, !query.empty());
+	ResizeSearchWindow(hwnd, true);
 	if (restored) TreeView_EnsureVisible(tree, selected);
 	else if (first) TreeView_SelectSetFirstVisible(tree, first);
 }
@@ -537,8 +635,10 @@ void ShowSearchOptions(HWND owner, POINT point) {
 			AppendMenuW(menu, MF_STRING, static_cast<UINT>(8 + i), g_searchHistory[i].c_str());
 		}
 	}
+	g_inOptionsMenu = true;
 	const UINT selected = TrackPopupMenu(menu,
 		TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, point.x, point.y, 0, owner, nullptr);
+	g_inOptionsMenu = false;
 	DestroyMenu(menu);
 	if (selected == 1) {
 		ctx->matchCase = !ctx->matchCase;
@@ -646,6 +746,31 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM
 		ApplyDialogTheme(hwnd);
 		SetFocus(GetDlgItem(hwnd, IDC_GLOBAL_QUERY));
 		return FALSE;
+	}
+	case WM_ACTIVATE:
+		if (LOWORD(wParam) == WA_INACTIVE && !g_inOptionsMenu) {
+			DestroyWindow(hwnd);
+		}
+		return TRUE;
+	case WM_PAINT: {
+		PAINTSTRUCT ps{};
+		HDC dc = BeginPaint(hwnd, &ps);
+		const auto colors = PersonalTheme_DialogColors();
+		RECT client{};
+		GetClientRect(hwnd, &client);
+		SetDCBrushColor(dc, colors.panel);
+		FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+		RECT queryRect{};
+		if (HWND query = GetDlgItem(hwnd, IDC_GLOBAL_QUERY)) {
+			GetWindowRect(query, &queryRect);
+			MapWindowPoints(nullptr, hwnd, reinterpret_cast<POINT *>(&queryRect), 2);
+			const int sepY = queryRect.bottom + MulDiv(5, GetWindowDPI(hwnd), USER_DEFAULT_SCREEN_DPI);
+			SetDCBrushColor(dc, colors.border);
+			RECT sep{client.left, sepY, client.right, sepY + 1};
+			FillRect(dc, &sep, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+		}
+		EndPaint(hwnd, &ps);
+		return TRUE;
 	}
 	case WM_CTLCOLORDLG:
 	case WM_CTLCOLOREDIT:
@@ -851,11 +976,7 @@ void GlobalSearch_Show(HINSTANCE resources, HWND owner, const HMENU &menu,
 	}
 	auto *context = new SearchContext{menu, &recentFiles, tabProvider, {}, {}, handler,
 		handlerContext, false};
-	wchar_t first[32]{};
-	GetMenuStringW(menu, 0, first, static_cast<int>(std::size(first)), MF_BYPOSITION);
-	for (wchar_t ch : first) {
-		if (ch >= 0x2e80) context->chinese = true;
-	}
+	context->chinese = Personal_IsChineseUI();
 	context->matchCase = g_searchMatchCase;
 	context->wholeWord = g_searchWholeWord;
 	context->useRegex = g_searchRegex;
@@ -873,10 +994,11 @@ void GlobalSearch_Show(HINSTANCE resources, HWND owner, const HMENU &menu,
 	RECT ownerRect{}, searchRect{};
 	GetWindowRect(owner, &ownerRect);
 	GetWindowRect(searchWindow, &searchRect);
-	int width = searchRect.right - searchRect.left;
+	const int dpi = GetWindowDPI(owner);
+	int width = std::max(static_cast<int>(searchRect.right - searchRect.left), MulDiv(600, dpi, USER_DEFAULT_SCREEN_DPI));
 	int height = searchRect.bottom - searchRect.top;
 	int x = ownerRect.left + (ownerRect.right - ownerRect.left - width) / 2;
-	int y = ownerRect.top + (ownerRect.bottom - ownerRect.top - height) / 2;
+	int y = ownerRect.top + (ownerRect.bottom - ownerRect.top) * 14 / 100;
 	MONITORINFO monitor{sizeof(monitor)};
 	if (GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor)) {
 		width = std::min(width, static_cast<int>(monitor.rcWork.right - monitor.rcWork.left));
