@@ -331,18 +331,30 @@ static void Settings_ApplyTheme(HWND dialog) {
 }
 
 static void Settings_DrawCategory(const DRAWITEMSTRUCT *item) {
+	const bool dark = PersonalTheme_IsDark();
 	const auto colors = PersonalTheme_DialogColors();
 	const bool selected = (item->itemState & ODS_SELECTED) != 0;
-	HBRUSH brush = CreateSolidBrush(selected ? GetSysColor(COLOR_HIGHLIGHT) : colors.field);
+	const COLORREF background = selected
+		? (dark ? RGB(54, 54, 54) : RGB(228, 236, 248))
+		: colors.field;
+	const HBRUSH brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+	SetDCBrushColor(item->hDC, background);
 	FillRect(item->hDC, &item->rcItem, brush);
-	DeleteObject(brush);
+	const UINT dpi = GetWindowDPI(item->hwndItem);
+	if (selected) {
+		const COLORREF accent = dark ? RGB(76, 154, 255) : GetSysColor(COLOR_HIGHLIGHT);
+		const int barWidth = std::max(3, MulDiv(3, dpi, USER_DEFAULT_SCREEN_DPI));
+		const int vPad = MulDiv(5, dpi, USER_DEFAULT_SCREEN_DPI);
+		RECT bar{item->rcItem.left, item->rcItem.top + vPad, item->rcItem.left + barWidth, item->rcItem.bottom - vPad};
+		SetDCBrushColor(item->hDC, accent);
+		FillRect(item->hDC, &bar, brush);
+	}
 	WCHAR text[128]{};
 	if (SendMessageW(item->hwndItem, LB_GETTEXT, item->itemID, reinterpret_cast<LPARAM>(text)) < 0) return;
-	const UINT dpi = GetWindowDPI(item->hwndItem);
 	RECT rect = item->rcItem;
-	rect.left += MulDiv(14, dpi, USER_DEFAULT_SCREEN_DPI);
+	rect.left += MulDiv(16, dpi, USER_DEFAULT_SCREEN_DPI);
 	SetBkMode(item->hDC, TRANSPARENT);
-	SetTextColor(item->hDC, selected ? GetSysColor(COLOR_HIGHLIGHTTEXT) : colors.text);
+	SetTextColor(item->hDC, selected && dark ? RGB(255, 255, 255) : colors.text);
 	HGDIOBJ oldFont = SelectObject(item->hDC, reinterpret_cast<HFONT>(SendMessageW(item->hwndItem, WM_GETFONT, 0, 0)));
 	DrawTextW(item->hDC, text, -1, &rect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 	SelectObject(item->hDC, oldFont);
@@ -810,8 +822,8 @@ static INT_PTR CALLBACK AllSettingsProc(HWND dialog, UINT message, WPARAM wParam
 	if (message == WM_GETMINMAXINFO) {
 		auto *info = reinterpret_cast<MINMAXINFO *>(lParam);
 		const UINT dpi = GetWindowDPI(dialog);
-		info->ptMinTrackSize.x = MulDiv(470, dpi, USER_DEFAULT_SCREEN_DPI);
-		info->ptMinTrackSize.y = MulDiv(300, dpi, USER_DEFAULT_SCREEN_DPI);
+		info->ptMinTrackSize.x = MulDiv(680, dpi, USER_DEFAULT_SCREEN_DPI);
+		info->ptMinTrackSize.y = MulDiv(440, dpi, USER_DEFAULT_SCREEN_DPI);
 		return TRUE;
 	}
 	if (message == WM_TIMER && wParam == SettingsSearchTimer) {
@@ -841,11 +853,12 @@ static INT_PTR CALLBACK AllSettingsProc(HWND dialog, UINT message, WPARAM wParam
 		Settings_Layout(dialog);
 		CenterDlgInParent(dialog);
 		int savedWidth = 0, savedHeight = 0;
-		if (PersonalSettings_GetWindowSize(szIniFile, savedWidth, savedHeight)) {
-			const UINT dpi = GetWindowDPI(dialog);
-			SetWindowPos(dialog, nullptr, 0, 0, MulDiv(savedWidth, dpi, USER_DEFAULT_SCREEN_DPI),
-				MulDiv(savedHeight, dpi, USER_DEFAULT_SCREEN_DPI), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-		}
+		const UINT initDpi = GetWindowDPI(dialog);
+		const bool hasSaved = PersonalSettings_GetWindowSize(szIniFile, savedWidth, savedHeight);
+		const int targetWidth = hasSaved ? std::max(savedWidth, 780) : 820;
+		const int targetHeight = hasSaved ? std::max(savedHeight, 540) : 560;
+		SetWindowPos(dialog, nullptr, 0, 0, MulDiv(targetWidth, initDpi, USER_DEFAULT_SCREEN_DPI),
+			MulDiv(targetHeight, initDpi, USER_DEFAULT_SCREEN_DPI), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 		Settings_Fill(dialog);
 		return TRUE;
 	}

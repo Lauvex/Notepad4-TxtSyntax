@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <map>
 #include <span>
@@ -12,6 +13,7 @@
 #include "Helpers.h"
 #include "Dialogs.h"
 #include "Personal/Settings/MenuLayout.h"
+#include "Personal/Theme/PersonalThemes.h"
 #include "resource.h"
 
 extern HINSTANCE g_hInstance;
@@ -25,6 +27,7 @@ struct ShortcutRow {
 	std::wstring key;
 	std::wstring command;
 	std::wstring location;
+	UINT commandId = 0;
 };
 
 struct ShortcutDialog {
@@ -147,10 +150,10 @@ void LoadShortcutAccelerators(ShortcutDialog &data, HACCEL table, ShortcutScope 
 		const auto it = labels.find(entry.cmd);
 		auto key = AcceleratorText(entry);
 		if (it != labels.end()) {
-			data.rows.push_back({scope, std::move(key), it->second, ShortcutScopeName(scope, data.chinese)});
+			data.rows.push_back({scope, std::move(key), it->second, ShortcutScopeName(scope, data.chinese), entry.cmd});
 		} else {
 			data.rows.push_back({scope, std::move(key),
-				(data.chinese ? L"命令 " : L"Command ") + std::to_wstring(entry.cmd), ShortcutScopeName(scope, data.chinese)});
+				(data.chinese ? L"命令 " : L"Command ") + std::to_wstring(entry.cmd), ShortcutScopeName(scope, data.chinese), entry.cmd});
 		}
 	}
 }
@@ -175,9 +178,10 @@ void FillShortcutList(HWND hwnd, const ShortcutDialog &data) {
 		if (*query && !StrStrIW(NormalizeShortcutKey(row.key.c_str()).c_str(), keyQuery.c_str()) && !StrStrIW(row.command.c_str(), query)
 			&& !StrStrIW(row.location.c_str(), query)) continue;
 		LVITEMW item{};
-		item.mask = LVIF_TEXT;
+		item.mask = LVIF_TEXT | LVIF_PARAM;
 		item.iItem = ListView_GetItemCount(list);
 		item.pszText = const_cast<LPWSTR>(row.key.c_str());
+		item.lParam = (row.scope == ShortcutScope::Main) ? static_cast<LPARAM>(row.commandId) : 0;
 		const int index = ListView_InsertItem(list, &item);
 		if (index >= 0) {
 			ListView_SetItemText(list, index, 1, const_cast<LPWSTR>(row.command.c_str()));
@@ -192,27 +196,150 @@ void FillShortcutList(HWND hwnd, const ShortcutDialog &data) {
 	SetDlgItemTextW(hwnd, IDC_SHORTCUT_COUNT, summary);
 }
 
+LRESULT CALLBACK ShortcutListHeaderProc(HWND list, UINT message, WPARAM wParam, LPARAM lParam,
+	UINT_PTR id, DWORD_PTR) noexcept {
+	if (message == WM_NCDESTROY) {
+		RemoveWindowSubclass(list, ShortcutListHeaderProc, id);
+	} else if (message == WM_NOTIFY && PersonalTheme_IsDark()) {
+		const auto *hdr = reinterpret_cast<const NMHDR *>(lParam);
+		if (hdr->code == NM_CUSTOMDRAW && hdr->hwndFrom == ListView_GetHeader(list)) {
+			auto *draw = reinterpret_cast<NMCUSTOMDRAW *>(lParam);
+			if (draw->dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+			if (draw->dwDrawStage == CDDS_ITEMPREPAINT) {
+				const HBRUSH brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+				SetDCBrushColor(draw->hdc, RGB(42, 42, 42));
+				FillRect(draw->hdc, &draw->rc, brush);
+				SetDCBrushColor(draw->hdc, RGB(66, 66, 66));
+				RECT rightSep{draw->rc.right - 1, draw->rc.top + 3, draw->rc.right, draw->rc.bottom - 3};
+				RECT bottomSep{draw->rc.left, draw->rc.bottom - 1, draw->rc.right, draw->rc.bottom};
+				FillRect(draw->hdc, &rightSep, brush);
+				FillRect(draw->hdc, &bottomSep, brush);
+				WCHAR text[128]{};
+				HDITEMW item{HDI_TEXT};
+				item.pszText = text;
+				item.cchTextMax = COUNTOF(text);
+				Header_GetItem(hdr->hwndFrom, static_cast<int>(draw->dwItemSpec), &item);
+				RECT labelRect = draw->rc;
+				labelRect.left += 6;
+				labelRect.right -= 4;
+				SetBkMode(draw->hdc, TRANSPARENT);
+				SetTextColor(draw->hdc, RGB(235, 235, 235));
+				const HGDIOBJ oldFont = SelectObject(draw->hdc,
+					reinterpret_cast<HFONT>(SendMessageW(hdr->hwndFrom, WM_GETFONT, 0, 0)));
+				DrawTextW(draw->hdc, text, -1, &labelRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+				SelectObject(draw->hdc, oldFont);
+				return CDRF_SKIPDEFAULT;
+			}
+		}
+	}
+	return DefSubclassProc(list, message, wParam, lParam);
+}
+
+void UpdateShortcutColumnWidths(HWND list) noexcept {
+	RECT bounds{};
+	GetClientRect(list, &bounds);
+	const int usable = std::max(120, static_cast<int>(bounds.right) - GetSystemMetrics(SM_CXVSCROLL) - 2);
+	const int w0 = usable * 26 / 100;
+	const int w1 = usable * 54 / 100;
+	const int w2 = std::max(60, usable - w0 - w1);
+	ListView_SetColumnWidth(list, 0, w0);
+	ListView_SetColumnWidth(list, 1, w1);
+	ListView_SetColumnWidth(list, 2, w2);
+}
+
+void LayoutShortcutsDialog(HWND hwnd) noexcept {
+	RECT client{};
+	GetClientRect(hwnd, &client);
+	const int dpi = GetWindowDPI(hwnd);
+	const int pad = MulDiv(11, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int topY = MulDiv(13, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int rowH = MulDiv(24, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int btnW = MulDiv(88, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int btnH = MulDiv(26, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int scopeLabelW = MulDiv(54, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int scopeW = MulDiv(135, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int queryLabelW = MulDiv(56, dpi, USER_DEFAULT_SCREEN_DPI);
+
+	const HWND query = GetDlgItem(hwnd, IDC_SHORTCUT_QUERY);
+	const HWND scope = GetDlgItem(hwnd, IDC_SHORTCUT_SCOPE);
+	const HWND list = GetDlgItem(hwnd, IDC_SHORTCUT_LIST);
+	const HWND count = GetDlgItem(hwnd, IDC_SHORTCUT_COUNT);
+	const HWND closeBtn = GetDlgItem(hwnd, IDOK);
+	if (!query || !scope || !list || !count || !closeBtn) return;
+
+	const int scopeX = std::max(pad, static_cast<int>(client.right) - pad - scopeW);
+	const int queryX = pad + queryLabelW;
+	const int queryW = std::max(100, scopeX - scopeLabelW - pad - queryX);
+	SetWindowPos(query, nullptr, queryX, topY, queryW, rowH, SWP_NOZORDER | SWP_NOACTIVATE);
+	SetWindowPos(scope, nullptr, scopeX, topY, scopeW, rowH * 6, SWP_NOZORDER | SWP_NOACTIVATE);
+	// Move scope static label right before scope combo if found
+	if (HWND scopeLabel = GetWindow(scope, GW_HWNDPREV)) {
+		SetWindowPos(scopeLabel, nullptr, scopeX - scopeLabelW, topY + MulDiv(4, dpi, USER_DEFAULT_SCREEN_DPI),
+			scopeLabelW - MulDiv(4, dpi, USER_DEFAULT_SCREEN_DPI), rowH, SWP_NOZORDER | SWP_NOACTIVATE);
+	}
+
+	const int listTop = topY + rowH + pad;
+	const int footerY = std::max(listTop + 60, static_cast<int>(client.bottom) - pad - btnH);
+	const int listH = std::max(60, footerY - pad - listTop);
+	const int listW = std::max(200, static_cast<int>(client.right) - 2 * pad);
+	SetWindowPos(list, nullptr, pad, listTop, listW, listH, SWP_NOZORDER | SWP_NOACTIVATE);
+	UpdateShortcutColumnWidths(list);
+
+	SetWindowPos(count, nullptr, pad, footerY + MulDiv(5, dpi, USER_DEFAULT_SCREEN_DPI),
+		std::max(100, listW - btnW - pad), rowH, SWP_NOZORDER | SWP_NOACTIVATE);
+	SetWindowPos(closeBtn, nullptr, client.right - pad - btnW, footerY, btnW, btnH, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 INT_PTR CALLBACK KeyboardShortcutsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) {
 	auto *data = reinterpret_cast<const ShortcutDialog *>(GetWindowLongPtrW(hwnd, DWLP_USER));
 	switch (umsg) {
+	case WM_GETMINMAXINFO: {
+		auto *info = reinterpret_cast<MINMAXINFO *>(lParam);
+		const int dpi = GetWindowDPI(hwnd);
+		info->ptMinTrackSize.x = MulDiv(560, dpi, USER_DEFAULT_SCREEN_DPI);
+		info->ptMinTrackSize.y = MulDiv(360, dpi, USER_DEFAULT_SCREEN_DPI);
+		return TRUE;
+	}
+	case WM_SIZE:
+		LayoutShortcutsDialog(hwnd);
+		return TRUE;
+	case WM_NOTIFY:
+		if (data && reinterpret_cast<const NMHDR *>(lParam)->idFrom == IDC_SHORTCUT_LIST
+			&& reinterpret_cast<const NMHDR *>(lParam)->code == NM_DBLCLK) {
+			const HWND list = reinterpret_cast<const NMHDR *>(lParam)->hwndFrom;
+			const int sel = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+			if (sel >= 0) {
+				LVITEMW item{LVIF_PARAM, sel};
+				if (ListView_GetItem(list, &item) && item.lParam > 0) {
+					const UINT cmdId = static_cast<UINT>(item.lParam);
+					const HWND parent = GetParent(hwnd);
+					EndDialog(hwnd, IDOK);
+					if (parent) PostMessageW(parent, WM_COMMAND, cmdId, 0);
+					return TRUE;
+				}
+			}
+		}
+		break;
 	case WM_INITDIALOG: {
 		data = reinterpret_cast<const ShortcutDialog *>(lParam);
 		SetWindowLongPtrW(hwnd, DWLP_USER, lParam);
 		CenterDlgInParent(hwnd);
 		const bool chinese = data->chinese;
 		const HWND list = GetDlgItem(hwnd, IDC_SHORTCUT_LIST);
+		SetWindowSubclass(list, ShortcutListHeaderProc, 0, 0);
+		const auto colors = PersonalTheme_DialogColors();
+		ListView_SetBkColor(list, colors.field);
+		ListView_SetTextBkColor(list, colors.field);
+		ListView_SetTextColor(list, colors.text);
+		SetWindowTheme(list, PersonalTheme_IsDark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 		ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
 		const LPCWSTR titles[] = {chinese ? L"快捷键" : L"Shortcut", chinese ? L"操作 / 菜单位置" : L"Action / menu path",
 			chinese ? L"范围" : L"Scope"};
-		RECT bounds{};
-		GetClientRect(list, &bounds);
-		const int widths[] = {bounds.right * 27 / 100, bounds.right * 53 / 100,
-			bounds.right - bounds.right * 27 / 100 - bounds.right * 53 / 100 - GetSystemMetrics(SM_CXVSCROLL)};
 		for (int i = 0; i < COUNTOF(titles); ++i) {
 			LVCOLUMNW column{};
 			column.mask = LVCF_TEXT | LVCF_WIDTH;
 			column.pszText = const_cast<LPWSTR>(titles[i]);
-			column.cx = widths[i];
+			column.cx = 100;
 			ListView_InsertColumn(list, i, &column);
 		}
 		SendDlgItemMessageW(hwnd, IDC_SHORTCUT_SCOPE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(chinese ? L"全部" : L"All"));
@@ -221,6 +348,7 @@ INT_PTR CALLBACK KeyboardShortcutsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, L
 				reinterpret_cast<LPARAM>(ShortcutScopeName(scope, chinese)));
 		}
 		SendDlgItemMessageW(hwnd, IDC_SHORTCUT_SCOPE, CB_SETCURSEL, 0, 0);
+		LayoutShortcutsDialog(hwnd);
 		FillShortcutList(hwnd, *data);
 		return TRUE;
 	}
@@ -242,9 +370,7 @@ INT_PTR CALLBACK KeyboardShortcutsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, L
 } // namespace
 
 void DisplayKeyboardShortcuts(HWND hwnd, HMENU menu, HACCEL mainKeys, HACCEL findKeys) {
-	WCHAR fileMenu[32]{};
-	GetMenuStringW(menu, 0, fileMenu, COUNTOF(fileMenu), MF_BYPOSITION);
-	const bool chinese = std::any_of(std::begin(fileMenu), std::end(fileMenu), [](WCHAR ch) { return ch >= 0x2e80; });
+	const bool chinese = Personal_IsChineseUI();
 	ShortcutDialog data{{}, chinese};
 	std::map<UINT, std::wstring> labels;
 	CollectShortcutMenuLabels(menu, {}, labels);
