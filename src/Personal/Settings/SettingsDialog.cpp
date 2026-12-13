@@ -41,6 +41,7 @@ static constexpr ToggleDefault toggleDefaults[] = {
 	{IDM_VIEW_WORDWRAP, true}, {IDM_VIEW_WORDWRAPSYMBOLS, false},
 	{IDM_VIEW_TOOLBAR, true}, {IDM_VIEW_STATUSBAR, true},
 	{IDM_PERSONAL_SEARCH, true}, {IDM_PERSONAL_TABS, true}, {IDM_PERSONAL_HIDE_SINGLE_TAB, false},
+	{IDM_PERSONAL_RESTORE_TABS, true}, {IDM_PERSONAL_WEBDAV, false},
 	{IDM_PERSONAL_MENU_LAYOUT, MenuLayout_DefaultGrouped}, {IDM_CLOSE_BACKUP, true},
 };
 static const ToggleDefault *ToggleFor(UINT command) noexcept {
@@ -145,7 +146,7 @@ static constexpr SettingsChoice settingsChoices[] = {
 
 static const SettingsChoice *Settings_GetChoice(UINT command) noexcept {
 	if ((command >= themeChoice.first && command <= themeChoice.last)
-		|| (command >= IDM_STYLE_SOLARIZED_LIGHT && command <= IDM_STYLE_GRUVBOX_LIGHT)) return &themeChoice;
+		|| (command >= IDM_STYLE_SOLARIZED_LIGHT && command <= IDM_STYLE_GITHUB_LIGHT)) return &themeChoice;
 	for (const auto &choice : settingsChoices) {
 		if (command >= choice.first && command <= choice.last) return &choice;
 	}
@@ -194,12 +195,13 @@ constexpr SettingEntry fileSettings[] = {
 	{IDM_VIEW_CHANGENOTIFY, {L"Choose how this file responds to changes on disk.", L"设置当前文件遇到磁盘上的改动时如何处理。"}, {L"Configure…", L"设置…"}},
 	{IDM_SET_FILE_AUTOSAVE, {}, {L"Configure…", L"设置…"}},
 	{IDM_VIEW_NOSAVERECENT}, {IDM_VIEW_NOSAVEFINDREPL}, {IDM_VIEW_SAVEBEFORERUNNINGTOOLS},
-	{IDM_VIEW_SAVESETTINGS}, {IDM_CLOSE_BACKUP},
+	{IDM_VIEW_SAVESETTINGS}, {IDM_CLOSE_BACKUP}, {IDM_PERSONAL_WEBDAV, {L"Upload backups to WebDAV after configuring the connection.", L"配置 WebDAV 连接后，退出时自动同步备份。"}},
 	{IDM_PERSONAL_CONFIG_MANAGER, {L"Back up or restore settings locally or through WebDAV.", L"通过本地备份或 WebDAV 恢复配置。"}, {L"Manage…", L"管理…"}},
 };
 constexpr SettingEntry windowSettings[] = {
 	{IDM_PERSONAL_TABS, {L"Open files in tabs in the existing window when possible.", L"打开文件时尽量复用已有窗口，以标签页显示。"}},
 	{IDM_PERSONAL_HIDE_SINGLE_TAB, {L"Hide the tab bar when only one document is open.", L"仅打开一个文档时自动隐藏标签栏。"}},
+	{IDM_PERSONAL_RESTORE_TABS, {L"Reopen the previous tab session on startup.", L"启动时自动恢复上次打开的标签页。"}},
 	{IDM_VIEW_REUSEWINDOW}, {IDM_VIEW_SINGLEFILEINSTANCE}, {IDM_VIEW_ALWAYSONTOP}, {IDM_VIEW_MINTOTRAY},
 	{IDM_VIEW_STICKY_WINDOW_POSITION}, {IDM_VIEW_SHOWFILENAMEONLY}, {IDM_VIEW_NOESCFUNC},
 	{IDM_VIEW_FULLSCREEN_ON_START}, {IDM_VIEW_FULLSCREEN_HIDE_TITLE},
@@ -255,7 +257,8 @@ static HMENU Settings_CreatePages(HWND tree, bool chinese) {
 			};
 			if (choice == &themeChoice) {
 				for (UINT id : {IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_LIGHT, IDM_VIEW_STYLE_THEME_DARK, IDM_STYLE_SOLARIZED_LIGHT,
-					IDM_STYLE_TANGO_WARM_DARK, IDM_STYLE_GRUVBOX_LIGHT, IDM_STYLE_GRUVBOX_DARK}) append(id);
+					IDM_STYLE_TANGO_WARM_DARK, IDM_STYLE_GRUVBOX_LIGHT, IDM_STYLE_GRUVBOX_DARK,
+					IDM_STYLE_GITHUB_LIGHT, IDM_STYLE_ONE_DARK}) append(id);
 			} else if (choice) {
 				for (UINT id = choice->first; id <= choice->last; ++id) append(id);
 			} else append(command);
@@ -281,6 +284,7 @@ bool SettingsDialog_KeepMenuOpen(UINT command) noexcept {
 	case IDM_PERSONAL_MENU_LAYOUT:
 	case IDM_PERSONAL_TABS:
 	case IDM_PERSONAL_HIDE_SINGLE_TAB:
+	case IDM_PERSONAL_RESTORE_TABS:
 		return true;
 	default:
 		return Settings_IsSwitch(command);
@@ -801,7 +805,7 @@ static void Settings_Layout(HWND dialog) noexcept {
 	const int pad = MulDiv(10, dpi, USER_DEFAULT_SCREEN_DPI);
 	const int gap = MulDiv(8, dpi, USER_DEFAULT_SCREEN_DPI);
 	const int row = MulDiv(20, dpi, USER_DEFAULT_SCREEN_DPI);
-	const int buttonHeight = MulDiv(24, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int buttonHeight = MulDiv(26, dpi, USER_DEFAULT_SCREEN_DPI);
 	const HWND label = GetDlgItem(dialog, IDC_SETTINGS_QUERY_LABEL);
 	const HWND query = GetDlgItem(dialog, IDC_SETTINGS_QUERY);
 	const HWND tree = GetDlgItem(dialog, IDC_SETTINGS_TREE);
@@ -819,7 +823,7 @@ static void Settings_Layout(HWND dialog) noexcept {
 	const int buttonY = std::max(pad + row + gap, clientHeight - pad - buttonHeight);
 	const int resetWidth = Settings_ButtonWidth(dialog, IDC_RESET_ALL, 100);
 	const int categoryWidth = Settings_ButtonWidth(dialog, IDC_SETTINGS_RESET_CATEGORY, 140);
-	const int closeWidth = Settings_ButtonWidth(dialog, IDCANCEL, 60);
+	const int closeWidth = Settings_ButtonWidth(dialog, IDCANCEL, 88);
 	SetWindowPos(GetDlgItem(dialog, IDC_RESET_ALL), nullptr, pad, buttonY, resetWidth, buttonHeight, flags);
 	SetWindowPos(GetDlgItem(dialog, IDC_SETTINGS_RESET_CATEGORY), nullptr,
 		pad + resetWidth + gap, buttonY, categoryWidth, buttonHeight, flags);

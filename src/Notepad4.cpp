@@ -855,6 +855,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 	startupSessionActive = 0;
 	startupTabFiles.clear();
 	startupLock.Release();
+	hAccMain = LoadAccelerators(hInstance, MAKEINTRESOURCE(IDR_MAINWND));
+	hAccFindReplace = LoadAccelerators(hInstance, MAKEINTRESOURCE(IDR_ACCFINDREPLACE));
 	if (personalGuideVersion < 3) {
 		PersonalGuide_Show(hwndMain);
 		if (CreateIniFile(szIniFile)) {
@@ -862,8 +864,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 			PersonalSettings_SaveCurrent();
 		}
 	}
-	hAccMain = LoadAccelerators(hInstance, MAKEINTRESOURCE(IDR_MAINWND));
-	hAccFindReplace = LoadAccelerators(hInstance, MAKEINTRESOURCE(IDR_ACCFINDREPLACE));
 	MSG msg;
 
 	while (true) {
@@ -2978,6 +2978,8 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckCmd(hmenu, IDM_STYLE_TANGO_WARM_DARK, styleThemeSetting == StyleTheme_TangoWarmDark);
 	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_DARK, styleThemeSetting == StyleTheme_GruvboxDark);
 	CheckCmd(hmenu, IDM_STYLE_GRUVBOX_LIGHT, styleThemeSetting == StyleTheme_GruvboxLight);
+	CheckCmd(hmenu, IDM_STYLE_ONE_DARK, styleThemeSetting == StyleTheme_OneDark);
+	CheckCmd(hmenu, IDM_STYLE_GITHUB_LIGHT, styleThemeSetting == StyleTheme_GitHubLight);
 
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
@@ -4317,6 +4319,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDM_STYLE_TANGO_WARM_DARK:
 	case IDM_STYLE_GRUVBOX_DARK:
 	case IDM_STYLE_GRUVBOX_LIGHT:
+	case IDM_STYLE_ONE_DARK:
+	case IDM_STYLE_GITHUB_LIGHT:
 		ApplyStyleTheme(hwnd, StyleTheme_SolarizedLight + LOWORD(wParam) - IDM_STYLE_SOLARIZED_LIGHT);
 		break;
 
@@ -7355,9 +7359,9 @@ void UpdateLineNumberWidth() noexcept {
 		char tchLines[32];
 
 		const Sci_Line iLines = SciCall_GetLineCount();
-		PosToStr(iLines, tchLines + 2);
+		PosToStr(iLines, tchLines + 1);
+		// Personal: a single leading pad keeps the number gutter compact.
 		tchLines[0] = '_';
-		tchLines[1] = '_';
 
 		width = SciCall_TextWidth(STYLE_LINENUMBER, tchLines);
 #endif

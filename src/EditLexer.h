@@ -29,7 +29,9 @@ enum {
 	StyleTheme_TangoWarmDark = 3,
 	StyleTheme_GruvboxDark = 4,
 	StyleTheme_GruvboxLight = 5,
-	StyleTheme_Max = StyleTheme_GruvboxLight,
+	StyleTheme_OneDark = 6,
+	StyleTheme_GitHubLight = 7,
+	StyleTheme_Max = StyleTheme_GitHubLight,
 	StyleTheme_AppDefault = StyleTheme_System,
 };
 

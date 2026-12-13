@@ -83,12 +83,13 @@ void CopyTabPath(HWND owner, const std::wstring &path) noexcept {
 
 void OpenTabFolder(HWND owner, const std::wstring &path) noexcept {
 	if (path.empty()) return;
-	// The tab context menu opens the containing folder in Explorer. matepath
-	// remains available for the explicit File > Browse action and the
-	// upstream folder-open preference.
-	WCHAR folder[MAX_PATH]{};
-	lstrcpynW(folder, path.c_str(), COUNTOF(folder));
-	if (PathRemoveFileSpecW(folder)) ShellExecuteW(owner, L"open", folder, nullptr, nullptr, SW_SHOWNORMAL);
+	// 在资源管理器中打开目录并直接高亮选中当前文件。
+	const std::wstring params = L"/select,\"" + path + L"\"";
+	if (reinterpret_cast<INT_PTR>(ShellExecuteW(owner, L"open", L"explorer.exe", params.c_str(), nullptr, SW_SHOWNORMAL)) <= 32) {
+		WCHAR folder[MAX_PATH]{};
+		lstrcpynW(folder, path.c_str(), COUNTOF(folder));
+		if (PathRemoveFileSpecW(folder)) ShellExecuteW(owner, L"open", folder, nullptr, nullptr, SW_SHOWNORMAL);
+	}
 }
 
 static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
@@ -151,30 +152,37 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		auto &document = g_host.workspace->documents[static_cast<size_t>(index)];
 		const std::wstring path = active ? g_host.activePath : document.path;
 		const auto &docs = g_host.workspace->documents;
+		bool hasAnyUnpinned = false;
 		bool hasOtherUnpinned = false;
 		bool hasRightUnpinned = false;
 		for (size_t i = 0; i < docs.size(); ++i) {
-			if (i == static_cast<size_t>(index) || docs[i].pinned) continue;
+			if (docs[i].pinned) continue;
+			hasAnyUnpinned = true;
+			if (i == static_cast<size_t>(index)) continue;
 			hasOtherUnpinned = true;
 			if (i > static_cast<size_t>(index)) hasRightUnpinned = true;
 		}
 		const bool canReopen = g_host.canReopenClosed && g_host.canReopenClosed();
+		const std::wstring fileName = path.empty() ? std::wstring{} : std::wstring(PathFindFileNameW(path.c_str()));
 		HMENU menu = CreatePopupMenu();
 		if (!menu) return 0;
+		AppendMenuW(menu, MF_STRING | (fileName.empty() ? MF_GRAYED : 0), 8, chinese ? L"复制文件名" : L"Copy file name");
 		AppendMenuW(menu, MF_STRING | (path.empty() ? MF_GRAYED : 0), 1, chinese ? L"复制路径" : L"Copy path");
-		AppendMenuW(menu, MF_STRING | (path.empty() ? MF_GRAYED : 0), 2, chinese ? L"打开所在文件夹" : L"Open containing folder");
+		AppendMenuW(menu, MF_STRING | (path.empty() ? MF_GRAYED : 0), 2, chinese ? L"在资源管理器中显示" : L"Show in Explorer");
 		AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 		AppendMenuW(menu, MF_STRING, 3, document.pinned ? (chinese ? L"取消固定" : L"Unpin tab")
 			: (chinese ? L"固定标签页" : L"Pin tab"));
 		AppendMenuW(menu, MF_STRING, 4, chinese ? L"关闭标签页" : L"Close tab");
 		AppendMenuW(menu, MF_STRING | (hasOtherUnpinned ? 0 : MF_GRAYED), 5, chinese ? L"关闭其他标签页" : L"Close other tabs");
 		AppendMenuW(menu, MF_STRING | (hasRightUnpinned ? 0 : MF_GRAYED), 6, chinese ? L"关闭右侧标签页" : L"Close tabs to the right");
+		AppendMenuW(menu, MF_STRING | (hasAnyUnpinned ? 0 : MF_GRAYED), 9, chinese ? L"关闭所有标签页" : L"Close all tabs");
 		AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 		AppendMenuW(menu, MF_STRING | (canReopen ? 0 : MF_GRAYED), 7, chinese ? L"重新打开已关闭标签" : L"Reopen closed tab");
 		const UINT selected = TrackPopupMenu(menu,
 			TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, nullptr);
 		DestroyMenu(menu);
-		if (selected == 1) CopyTabPath(hwnd, path);
+		if (selected == 8) CopyTabPath(hwnd, fileName);
+		else if (selected == 1) CopyTabPath(hwnd, path);
 		else if (selected == 2) OpenTabFolder(hwnd, path);
 		else if (selected == 3) {
 			document.pinned = !document.pinned;
@@ -191,6 +199,11 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT message, WPARAM wParam, 
 		} else if (selected == 6) {
 			const size_t start = static_cast<size_t>(index) + 1;
 			for (size_t i = g_host.workspace->documents.size(); i-- > start;) {
+				if (g_host.workspace->documents[i].pinned) continue;
+				if (!g_host.closeAt(i)) break;
+			}
+		} else if (selected == 9) {
+			for (size_t i = g_host.workspace->documents.size(); i-- > 0;) {
 				if (g_host.workspace->documents[i].pinned) continue;
 				if (!g_host.closeAt(i)) break;
 			}

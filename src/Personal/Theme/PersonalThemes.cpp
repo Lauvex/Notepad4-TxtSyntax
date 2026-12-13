@@ -25,6 +25,8 @@ constexpr LPCWSTR kThemePresetFiles[] = {
 	L"Notepad4 Tango Warm Dark.ini",
 	L"Notepad4 Gruvbox Dark.ini",
 	L"Notepad4 Gruvbox Light.ini",
+	L"Notepad4 One Dark.ini",
+	L"Notepad4 GitHub Light.ini",
 };
 
 } // namespace
@@ -40,7 +42,8 @@ bool Personal_IsChineseUI() noexcept {
 bool StyleTheme_IsDark(int theme) noexcept {
 	return theme == StyleTheme_Dark
 		|| theme == StyleTheme_TangoWarmDark
-		|| theme == StyleTheme_GruvboxDark;
+		|| theme == StyleTheme_GruvboxDark
+		|| theme == StyleTheme_OneDark;
 }
 
 bool PersonalTheme_IsDark() noexcept {

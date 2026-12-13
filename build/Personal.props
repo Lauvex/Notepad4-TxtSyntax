@@ -20,6 +20,8 @@
     <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 Tango Warm Dark.ini" />
     <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 Gruvbox Dark.ini" />
     <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 Gruvbox Light.ini" />
+    <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 One Dark.ini" />
+    <PersonalTheme Include="$(MSBuildThisFileDirectory)..\doc\Notepad4 GitHub Light.ini" />
   </ItemGroup>
 
   <Target Name="CopyPersonalThemes" AfterTargets="Build">

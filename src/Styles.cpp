@@ -3164,7 +3164,9 @@ void Style_SetBookmark() noexcept {
 
 void UpdateFoldMarginWidth() noexcept {
 	int width = 0;
-	if (bShowCodeFolding) {
+	// Personal: TXT Syntax has no fold points, so do not reserve a blank fold margin for it.
+	const bool noFolding = pLexCurrent && pLexCurrent->rid == NP2LEX_TXTSYNTAX;
+	if (bShowCodeFolding && !noFolding) {
 		LPCWSTR szValue = lexGlobal.GetStyleValue(GlobalStyleIndex_CodeFolding);
 		Style_StrGetSize(szValue, &width);
 		if (width != 0) {

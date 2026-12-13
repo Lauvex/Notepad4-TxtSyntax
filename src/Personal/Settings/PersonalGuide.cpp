@@ -26,7 +26,9 @@ struct GuideText {
 };
 
 void AddLine(GuideText &guide, LPCWSTR line, bool heading = false) noexcept {
-	if (!guide.body.empty()) guide.body += L"\r\n";
+	// RichEdit stores a paragraph break as a single '\r'. Using "\r\n" here would make
+	// every heading offset drift by one character per preceding line (wrong bold ranges).
+	if (!guide.body.empty()) guide.body += L"\r";
 	const size_t start = guide.body.size();
 	guide.body += line;
 	if (heading) guide.headings.emplace_back(start, guide.body.size());
@@ -149,7 +151,7 @@ void LayoutGuideDialog(HWND dialog) noexcept {
 	GetClientRect(dialog, &client);
 	const int dpi = GetWindowDPI(dialog);
 	const int pad = MulDiv(10, dpi, USER_DEFAULT_SCREEN_DPI);
-	const int btnW = MulDiv(92, dpi, USER_DEFAULT_SCREEN_DPI);
+	const int btnW = MulDiv(88, dpi, USER_DEFAULT_SCREEN_DPI);
 	const int btnH = MulDiv(26, dpi, USER_DEFAULT_SCREEN_DPI);
 	const HWND edit = GetDlgItem(dialog, IDC_PERSONAL_GUIDE_TEXT);
 	const HWND ok = GetDlgItem(dialog, IDOK);

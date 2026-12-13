@@ -75,12 +75,11 @@ constexpr LocalizedShortcut EditorKeys[] = {
 };
 
 constexpr LocalizedShortcut GlobalSearchKeys[] = {
-	{L"Tab / Shift+Tab", L"Switch between the query and results", L"在输入框与结果之间切换"},
-	{L"Down", L"Enter the results from the query", L"从输入框移到结果区"},
-	{L"Up / Down", L"Select the previous / next result", L"选择上一项 / 下一项结果"},
-	{L"Left / Right", L"Collapse / expand a group", L"折叠 / 展开分组"},
-	{L"Home / End", L"Select the first / last item", L"选择首项 / 末项"},
-	{L"Page Up / Page Down", L"Move through results by page", L"按页浏览结果"},
+	{L"Up / Down", L"Select the previous / next result (keeps focus in query)", L"选择上一项 / 下一项结果（焦点留在输入框）"},
+	{L"Page Up / Page Down", L"Move through results by page (keeps focus in query)", L"按页浏览结果（焦点留在输入框）"},
+	{L"Tab / Shift+Tab", L"Switch between the query box, options and results", L"在输入框、选项与结果区之间切换"},
+	{L"Left / Right", L"Collapse / expand a group (when results focused)", L"折叠 / 展开分组（结果区聚焦时）"},
+	{L"Home / End", L"Select the first / last item (when results focused)", L"选择首项 / 末项（结果区聚焦时）"},
 	{L"Enter", L"Run the selected result", L"执行所选结果"},
 	{L"Esc", L"Close Global Search", L"关闭全局搜索"},
 };
@@ -293,6 +292,30 @@ void LayoutShortcutsDialog(HWND hwnd) noexcept {
 	SetWindowPos(closeBtn, nullptr, client.right - pad - btnW, footerY, btnW, btnH, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+void CopySelectedShortcut(HWND owner, HWND list) noexcept {
+	const int sel = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+	if (sel < 0) return;
+	WCHAR key[128]{}, cmd[256]{};
+	ListView_GetItemText(list, sel, 0, key, COUNTOF(key));
+	ListView_GetItemText(list, sel, 1, cmd, COUNTOF(cmd));
+	std::wstring line = key;
+	line += L'\t';
+	line += cmd;
+	if (!OpenClipboard(owner)) return;
+	EmptyClipboard();
+	const size_t bytes = (line.size() + 1) * sizeof(WCHAR);
+	HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+	if (memory) {
+		if (void *dst = GlobalLock(memory)) {
+			memcpy(dst, line.c_str(), bytes);
+			GlobalUnlock(memory);
+			if (SetClipboardData(CF_UNICODETEXT, memory)) memory = nullptr;
+		}
+		if (memory) GlobalFree(memory);
+	}
+	CloseClipboard();
+}
+
 INT_PTR CALLBACK KeyboardShortcutsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) {
 	auto *data = reinterpret_cast<const ShortcutDialog *>(GetWindowLongPtrW(hwnd, DWLP_USER));
 	switch (umsg) {
@@ -306,7 +329,32 @@ INT_PTR CALLBACK KeyboardShortcutsDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, L
 	case WM_SIZE:
 		LayoutShortcutsDialog(hwnd);
 		return TRUE;
+	case WM_CONTEXTMENU:
+		if (data && reinterpret_cast<HWND>(wParam) == GetDlgItem(hwnd, IDC_SHORTCUT_LIST)) {
+			const HWND list = reinterpret_cast<HWND>(wParam);
+			if (ListView_GetNextItem(list, -1, LVNI_SELECTED) >= 0) {
+				HMENU menu = CreatePopupMenu();
+				if (menu) {
+					AppendMenuW(menu, MF_STRING, 1, data->chinese ? L"复制快捷键\tCtrl+C" : L"Copy Shortcut\tCtrl+C");
+					POINT pt{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
+					if (pt.x == -1 && pt.y == -1) GetCursorPos(&pt);
+					const UINT chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, nullptr);
+					DestroyMenu(menu);
+					if (chosen == 1) CopySelectedShortcut(hwnd, list);
+				}
+			}
+			return TRUE;
+		}
+		break;
 	case WM_NOTIFY:
+		if (data && reinterpret_cast<const NMHDR *>(lParam)->idFrom == IDC_SHORTCUT_LIST
+			&& reinterpret_cast<const NMHDR *>(lParam)->code == LVN_KEYDOWN) {
+			const auto *kd = reinterpret_cast<const NMLVKEYDOWN *>(lParam);
+			if (kd->wVKey == 'C' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+				CopySelectedShortcut(hwnd, kd->hdr.hwndFrom);
+				return TRUE;
+			}
+		}
 		if (data && reinterpret_cast<const NMHDR *>(lParam)->idFrom == IDC_SHORTCUT_LIST
 			&& reinterpret_cast<const NMHDR *>(lParam)->code == NM_DBLCLK) {
 			const HWND list = reinterpret_cast<const NMHDR *>(lParam)->hwndFrom;
@@ -397,6 +445,8 @@ void DisplayKeyboardShortcuts(HWND hwnd, HMENU menu, HACCEL mainKeys, HACCEL fin
 	}
 
 	const struct { UINT id; LPCWSTR english; LPCWSTR chinese; } extraNames[] = {
+		{IDM_GLOBAL_SEARCH, L"Global Search", L"全局搜索"},
+		{IDM_TAB_REOPEN, L"Reopen closed tab", L"重新打开已关闭标签"},
 		{IDM_TAB_CLOSE, L"Close current tab", L"关闭当前标签页"},
 		{IDM_TAB_PREV, L"Switch to previous tab", L"切换到上一个标签页"},
 		{IDM_TAB_NEXT, L"Switch to next tab", L"切换到下一个标签页"},
@@ -423,6 +473,16 @@ void DisplayKeyboardShortcuts(HWND hwnd, HMENU menu, HACCEL mainKeys, HACCEL fin
 	};
 	for (const auto &name : extraNames) labels.try_emplace(name.id, chinese ? name.chinese : name.english);
 
+	HACCEL fallbackMain = nullptr;
+	if (!mainKeys) {
+		fallbackMain = LoadAcceleratorsW(g_exeInstance, MAKEINTRESOURCEW(IDR_MAINWND));
+		mainKeys = fallbackMain;
+	}
+	HACCEL fallbackFind = nullptr;
+	if (!findKeys) {
+		fallbackFind = LoadAcceleratorsW(g_exeInstance, MAKEINTRESOURCEW(IDR_ACCFINDREPLACE));
+		findKeys = fallbackFind;
+	}
 	LoadShortcutAccelerators(data, mainKeys, ShortcutScope::Main, labels);
 	const auto menuPriority = [chinese](const std::wstring &cmd) -> int {
 		const size_t sep = cmd.find(L" › ");
@@ -450,6 +510,8 @@ void DisplayKeyboardShortcuts(HWND hwnd, HMENU menu, HACCEL mainKeys, HACCEL fin
 		return a.command < b.command;
 	});
 	LoadShortcutAccelerators(data, findKeys, ShortcutScope::Find, labels);
+	if (fallbackMain) DestroyAcceleratorTable(fallbackMain);
+	if (fallbackFind) DestroyAcceleratorTable(fallbackFind);
 	data.rows.push_back({ShortcutScope::Find, L"Esc", chinese ? L"关闭查找或替换窗口" : L"Close the find or replace dialog",
 		ShortcutScopeName(ShortcutScope::Find, chinese)});
 	for (const auto scope : {ShortcutScope::Editor, ShortcutScope::Global}) {
