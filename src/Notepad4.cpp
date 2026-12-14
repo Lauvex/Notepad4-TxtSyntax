@@ -1967,10 +1967,12 @@ static inline void UpdateDocumentModificationStatus() noexcept {
 
 void UpdateBookmarkMarginWidth() noexcept {
 	// see LineMarker::Draw() for minDim.
-	const int width = (bShowBookmarkMargin || iChangeHistoryMarker != SC_CHANGE_HISTORY_DISABLED) ? SciCall_TextHeight() - 2 : 0;
-	// 16px for XPM bookmark symbol.
-	//const int width = (bShowBookmarkMargin || iChangeHistoryMarker != SC_CHANGE_HISTORY_DISABLED) ? max(SciCall_TextHeight() - 2, 16) : 0;
-	SciCall_SetMarginWidth(MarginNumber_Bookmark, width);
+	const int bookmarkWidth = bShowBookmarkMargin ? SciCall_TextHeight() - 2 : 0;
+	SciCall_SetMarginWidth(MarginNumber_Bookmark, bookmarkWidth);
+	// 修改历史使用独立窄边栏，避免与书签标记重叠。
+	const int historyWidth = (iChangeHistoryMarker != SC_CHANGE_HISTORY_DISABLED)
+		? std::max<int>(4, MulDiv(5, g_uCurrentDPI, USER_DEFAULT_SCREEN_DPI)) : 0;
+	SciCall_SetMarginWidth(MarginNumber_ChangeHistory, historyWidth);
 }
 
 void SetWrapVisualFlags() noexcept {
@@ -2104,11 +2106,15 @@ void EditCreate(HWND hwndParent) noexcept {
 	SciCall_SetEdgeColumn(iLongLinesLimitG);
 
 	// Margins
+	SciCall_SetMarginMask(MarginNumber_Bookmark, ~SC_MASK_FOLDERS & ~SC_MASK_HISTORY);
 	SciCall_SetMarginSensitive(MarginNumber_Bookmark, true);
 	SciCall_SetMarginCursor(MarginNumber_Bookmark, SC_CURSORARROW);
 	SciCall_SetMarginType(MarginNumber_CodeFolding, SC_MARGIN_SYMBOL);
 	SciCall_SetMarginMask(MarginNumber_CodeFolding, SC_MASK_FOLDERS);
 	SciCall_SetMarginSensitive(MarginNumber_CodeFolding, true);
+	SciCall_SetMarginType(MarginNumber_ChangeHistory, SC_MARGIN_BACK);
+	SciCall_SetMarginMask(MarginNumber_ChangeHistory, SC_MASK_HISTORY);
+	SciCall_SetMarginSensitive(MarginNumber_ChangeHistory, false);
 	// only select sub line of wrapped line
 	SciCall_SetMarginOptions(bWordWrapSelectSubLine ? SC_MARGINOPTION_SUBLINESELECT : SC_MARGINOPTION_NONE);
 	// Code folding, Box tree

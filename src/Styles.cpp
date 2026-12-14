@@ -1769,7 +1769,7 @@ void Style_SetLexer(PEDITLEXER pLexNew, BOOL bLexerChanged) noexcept {
 	SciCall_MarkerSetForeTranslucent(SC_MARKNUM_HISTORY_MODIFIED, rgb);
 	SciCall_MarkerSetBackTranslucent(SC_MARKNUM_HISTORY_MODIFIED, rgb);
 	SciCall_MarkerSetForeTranslucent(SC_MARKNUM_HISTORY_REVERTED_TO_MODIFIED, rgb);
-	rgb = SciCall_StyleGetBack(STYLE_LINENUMBER);
+	rgb = SciCall_StyleGetBack(STYLE_DEFAULT);
 	rgb = ColorAlpha(rgb, SC_ALPHA_OPAQUE);
 	SciCall_MarkerSetBackTranslucent(SC_MARKNUM_HISTORY_REVERTED_TO_ORIGIN, rgb);
 	SciCall_MarkerSetBackTranslucent(SC_MARKNUM_HISTORY_REVERTED_TO_MODIFIED, rgb);

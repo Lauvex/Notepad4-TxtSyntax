@@ -295,6 +295,7 @@ enum {
 	MarginNumber_LineNumber = 0,
 	MarginNumber_Bookmark = 1,
 	MarginNumber_CodeFolding = 2,
+	MarginNumber_ChangeHistory = 3,
 
 	MarkerBitmask_Bookmark = 1 << MarkerNumber_Bookmark,
 };
